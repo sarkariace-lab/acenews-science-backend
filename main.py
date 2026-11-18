@@ -1,0 +1,50 @@
+"""Entry point.
+
+  python main.py                  # build today's (IST) facts and save to Firestore
+  python main.py --dry-run        # build and print JSON, do not touch Firestore
+  python main.py --force          # rebuild even if today's document already exists
+  python main.py --check-sources  # test every RSS feed in sources.json
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from datetime import datetime
+
+from factbot import pipeline
+from factbot.config import IST, load_settings, load_sources
+from factbot.sources import check_sources, make_session
+from factbot.store import FirestoreStore, MemoryStore
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--check-sources", action="store_true")
+    parser.add_argument("--date", help="YYYY-MM-DD (defaults to today in IST)")
+    args = parser.parse_args()
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    settings = load_settings()
+
+    if args.check_sources:
+        check_sources(load_sources(), make_session(), settings.request_timeout)
+        return 0
+
+    day = args.date or datetime.now(IST).date().isoformat()
+    store = MemoryStore() if args.dry_run else FirestoreStore(settings.collection)
+
+    result = pipeline.run(settings, store, day, force=args.force)
+    if result is None:
+        logging.error("run failed: no facts published for %s", day)
+        return 1  # non-zero exit makes the GitHub Action fail and email you
+    if args.dry_run:
+        print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

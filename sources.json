@@ -1,0 +1,39 @@
+[
+  {
+    "name": "PIB",
+    "url": "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3",
+    "weight": 1.5,
+    "browser_headers": true,
+    "enabled": true
+  },
+  {
+    "name": "The Hindu Science",
+    "url": "https://www.thehindu.com/sci-tech/science/feeder/default.rss",
+    "weight": 1.0,
+    "enabled": true
+  },
+  {
+    "name": "Down To Earth",
+    "url": "https://www.downtoearth.org.in/rss/science-technology",
+    "weight": 1.0,
+    "enabled": true
+  },
+  {
+    "name": "NASA",
+    "url": "https://www.nasa.gov/feed/",
+    "weight": 0.5,
+    "enabled": true
+  },
+  {
+    "name": "ScienceDaily",
+    "url": "https://www.sciencedaily.com/rss/top/science.xml",
+    "weight": 0.5,
+    "enabled": true
+  },
+  {
+    "name": "Phys.org",
+    "url": "https://phys.org/rss-feed/",
+    "weight": 0.3,
+    "enabled": true
+  }
+]

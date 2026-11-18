@@ -1,0 +1,121 @@
+"""Where finished days are saved. Firestore in production, memory for tests."""
+from __future__ import annotations
+
+import json
+import logging
+import os
+from datetime import date, datetime, timezone, timedelta
+
+log = logging.getLogger(__name__)
+
+
+class MemoryStore:
+    def __init__(self) -> None:
+        self.docs: dict[str, dict] = {}
+
+    def exists(self, day: str) -> bool:
+        doc = self.docs.get(day, {})
+        # Support both old is_active and new status field
+        return bool(doc.get("is_active") or doc.get("status") == "published")
+
+    def recent_urls(self, day: str, days: int) -> set[str]:
+        return _urls_from(self.docs.get(_shift(day, -i)) for i in range(1, days + 1))
+
+    def save(self, day: str, payload: dict) -> None:
+        self.docs[day] = payload
+
+    def cleanup_old_docs(self, day: str, keep_days: int = 60) -> None:
+        """Remove day documents older than keep_days before *day*."""
+        cutoff = date.fromisoformat(day) - timedelta(days=keep_days)
+        to_delete = [
+            d for d in list(self.docs)
+            if _is_date_key(d) and date.fromisoformat(d) < cutoff
+        ]
+        for d in to_delete:
+            del self.docs[d]
+        if to_delete:
+            log.info("MemoryStore: cleaned up %d old day docs (before %s)", len(to_delete), cutoff)
+
+    def write_publication_state(self, doc: dict) -> None:
+        """No-op in memory — used only for interface parity."""
+        pass
+
+
+class FirestoreStore:
+    def __init__(self, collection: str) -> None:
+        import firebase_admin
+        from firebase_admin import credentials, firestore
+
+        if not firebase_admin._apps:
+            raw = os.getenv("FIREBASE_SERVICE_ACCOUNT", "").strip()
+            path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+            if raw:
+                cred = credentials.Certificate(json.loads(raw))
+            elif path:
+                cred = credentials.Certificate(path)
+            else:
+                raise RuntimeError(
+                    "Set FIREBASE_SERVICE_ACCOUNT (JSON text) or GOOGLE_APPLICATION_CREDENTIALS (file path)."
+                )
+            firebase_admin.initialize_app(cred)
+        db = firestore.client()
+        self._col = db.collection(collection)
+        self._db = db
+
+    def _get(self, day: str) -> dict | None:
+        snap = self._col.document(day).get()
+        return snap.to_dict() if snap.exists else None
+
+    def exists(self, day: str) -> bool:
+        data = self._get(day)
+        return bool(data and (data.get("is_active") or data.get("status") == "published"))
+
+    def recent_urls(self, day: str, days: int) -> set[str]:
+        return _urls_from(self._get(_shift(day, -i)) for i in range(1, days + 1))
+
+    def save(self, day: str, payload: dict) -> None:
+        self._col.document(day).set(payload)
+
+    def cleanup_old_docs(self, day: str, keep_days: int = 60) -> None:
+        """Delete Firestore day documents older than keep_days."""
+        cutoff = date.fromisoformat(day) - timedelta(days=keep_days)
+        try:
+            # Query docs with date field < cutoff ISO string (lexicographic works for YYYY-MM-DD)
+            query = self._col.where("date", "<", cutoff.isoformat()).stream()
+            count = 0
+            for snap in query:
+                snap.reference.delete()
+                count += 1
+            if count:
+                log.info("FirestoreStore: deleted %d old day docs (before %s)", count, cutoff)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("cleanup_old_docs failed: %s", exc)
+
+    def write_publication_state(self, doc: dict) -> None:
+        """Write to _publication_state/science_nightly."""
+        try:
+            self._db.collection("_publication_state").document("science_nightly").set(doc)
+            log.info("Publication state written to _publication_state/science_nightly")
+        except Exception as exc:  # noqa: BLE001
+            log.warning("write_publication_state failed: %s", exc)
+
+
+def _shift(day: str, delta: int) -> str:
+    return (date.fromisoformat(day) + timedelta(days=delta)).isoformat()
+
+
+def _is_date_key(key: str) -> bool:
+    try:
+        date.fromisoformat(key)
+        return True
+    except ValueError:
+        return False
+
+
+def _urls_from(docs) -> set[str]:
+    urls: set[str] = set()
+    for doc in docs:
+        for fact in (doc or {}).get("facts", []):
+            if fact.get("source_url"):
+                urls.add(fact["source_url"])
+    return urls

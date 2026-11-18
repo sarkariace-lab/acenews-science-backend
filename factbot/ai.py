@@ -70,11 +70,27 @@ ARTICLES:
 """
 
 
+_ABBREVIATIONS = (
+    ("U.S.", "U_S_"),
+    ("Dr.", "Dr_"),
+    ("Prof.", "Prof_"),
+    ("e.g.", "e_g_"),
+    ("i.e.", "i_e_"),
+    ("vs.", "vs_"),
+    ("Jan.", "Jan_"),
+    ("Feb.", "Feb_"),
+    ("Nov.", "Nov_"),
+    ("Dec.", "Dec_"),
+    ("No.", "No_"),
+)
+
+
 def _clip(text: str, limit: int) -> str:
     text = (text or "").strip()
     if len(text) <= limit:
         return text
     cut = text[: limit - 1].rsplit(" ", 1)[0].rstrip(",;:- ")
+    cut = re.sub(r"\b(a|an|the|to|in|of|for|on|with|by|at|and|or)\b$", "", cut, flags=re.I).rstrip(",;:- ")
     return cut + "…"
 
 
@@ -95,22 +111,37 @@ _NOT_TERMS = {"THE", "AND", "FOR", "NEW", "HOW", "WHY", "ALL", "NOT", "ARE", "WA
 
 
 def _complete_sentences(text: str) -> list[str]:
-    """Sentences that end properly. Feed summaries often stop mid-sentence with '…'."""
-    text = text.replace("...", "…")
-    sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
-    return [s for s in sents if s[-1] in ".!?"]
+    """Extract complete sentences without splitting on abbreviations."""
+    cleaned = text.replace("...", " ").replace("…", " ")
+    for abbr, placeholder in _ABBREVIATIONS:
+        cleaned = cleaned.replace(abbr, placeholder)
+    sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cleaned) if s.strip()]
+    restored = []
+    for s in sents:
+        for abbr, placeholder in _ABBREVIATIONS:
+            s = s.replace(placeholder, abbr)
+        if s and s[-1] in ".!?":
+            restored.append(s)
+    return restored
 
 
-def _fallback_text(summary: str, title: str) -> str:
+def _fallback_text(summary: str, title: str, body: str = "") -> str:
+    source_text = summary
+    if (summary.endswith("…") or summary.endswith("...")) and body:
+        source_text = body
+
+    sents = _complete_sentences(source_text)
+    if not sents and body:
+        sents = _complete_sentences(body)
+
     out = ""
-    sentences_added = 0
-    for sent in _complete_sentences(summary):
-        if sentences_added >= 2:
-            break
+    for sent in sents:
         if out and len(out) + 1 + len(sent) > 150:
             break
         out = f"{out} {sent}".strip()
-        sentences_added += 1
+        if len(out) >= 60:
+            break
+
     if not out:
         out = summary.rstrip("…. ").strip() or title
     out = _clip(out, 150)
@@ -144,31 +175,28 @@ def _key_terms(cand: Candidate) -> list[str]:
 
 def _image_query_for_subject(subject: str) -> str:
     fallback_map = {
-        "Space": "galaxy night sky",
-        "Physics": "quantum physics lab",
-        "Chemistry": "chemistry laboratory",
-        "Biology": "microscope cells",
-        "Environment": "forest aerial nature",
-        "Health": "medical research",
-        "Technology": "technology circuit board",
-        "Defence": "military defence",
+        "Space": "galaxy nebula night sky",
+        "Physics": "quantum physics energy abstract",
+        "Chemistry": "molecules science laboratory",
+        "Biology": "dna genetics biology nature",
+        "Environment": "nature landscape forest mountains",
+        "Health": "medical science dna health",
+        "Technology": "futuristic technology circuit computer",
+        "Defence": "aerospace defence jet sky",
     }
     return fallback_map.get(subject, "science research")
 
 
-def fallback_fact(cand: Candidate) -> dict:
+def fallback_fact(cand: Candidate, body: str = "") -> dict:
     art = cand.article
     subject = _category_to_subject(cand.category)
     return {
         "title": _clip(art.title, 60),
-        "fact": _fallback_text(art.summary, art.title),
+        "fact": _fallback_text(art.summary, art.title, body=body),
         "why_it_matters": _clip(_EXAM_HINTS.get(subject, _DEFAULT_HINT), 90),
         "exam_tags": _key_terms(cand),
         "subject": subject,
         "image_query": _image_query_for_subject(subject),
-        # Keep legacy keys so old tests that check "headline"/"key_terms" still work
-        # via the normalised dict returned by _normalise.  fallback_fact is called
-        # only from enrich() -> the pipeline only reads the new keys.
     }
 
 
@@ -277,5 +305,6 @@ def enrich(
         elif item is not None and _valid(item):
             cards.append(_normalise(item, cand))
         else:
-            cards.append(fallback_fact(cand))
+            body = bodies[i] if i < len(bodies) else ""
+            cards.append(fallback_fact(cand, body=body))
     return cards

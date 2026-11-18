@@ -17,15 +17,15 @@ PEXELS_SEARCH_URL = "https://api.pexels.com/v1/search"
 
 # Subject -> fallback query when the article's image_query is empty
 SUBJECT_FALLBACK_QUERIES: dict[str, str] = {
-    "Space": "galaxy night sky",
-    "Physics": "quantum physics lab",
-    "Chemistry": "chemistry laboratory",
-    "Biology": "microscope cells",
-    "Environment": "forest aerial nature",
-    "Health": "medical research",
-    "Technology": "technology circuit board",
-    "Defence": "military defence",
-    "General Science": "science research",
+    "Space": "galaxy nebula night sky",
+    "Physics": "quantum physics energy abstract",
+    "Chemistry": "molecules science laboratory",
+    "Biology": "dna genetics biology nature",
+    "Environment": "nature landscape forest mountains",
+    "Health": "medical science dna health",
+    "Technology": "futuristic technology circuit computer",
+    "Defence": "aerospace defence jet sky",
+    "General Science": "science research cosmos",
 }
 
 

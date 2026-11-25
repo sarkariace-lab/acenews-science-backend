@@ -1,19 +1,54 @@
-# AceNews Science Facts Backend (`acenews-science-backend`)
+# AceNews Facts Backend (`acenews-science-backend`)
 
-Automated nightly pipeline that curates the 5 most exam-relevant science & technology facts every night at 00:00 IST for Indian competitive exam aspirants (UPSC CSE, State PSC, SSC, Banking, Railways, Defence). Facts are summarized, enriched with high-quality portrait background images from Pexels, and published to Cloud Firestore for presentation in the AceNews Android app as Instagram-style stories.
+Automated nightly pipeline that builds the daily **story section** of the AceNews app for Indian
+competitive-exam aspirants (UPSC CSE, State PSC, SSC, Banking, Railways, Defence).
+
+Every night at 00:00 IST it publishes about **27 short fact cards in 10 subjects** to Cloud Firestore.
+The app shows **one story ring per subject**:
+
+| Ring        | Facts/day | Ring        | Facts/day |
+|-------------|-----------|-------------|-----------|
+| Polity      | 3         | Biology     | 3         |
+| History     | 3         | Science     | 2         |
+| Geography   | 3         | Space       | 3         |
+| Economy     | 3         | Technology  | 2         |
+| Environment | 3         | Defence     | 2         |
 
 ---
 
 ## What It Does
 
-1. **Fetches RSS Feeds**: Scrapes verified sources (`sources.json`) including PIB (Press Information Bureau), The Hindu Science, Down To Earth, NASA, ScienceDaily, and Phys.org.
-2. **Excludes Duplicates**: Filters out articles seen in the last 30 days to keep stories completely fresh.
-3. **Ranks by Exam Relevance**: Prioritizes key science disciplines (Space, Physics, Chemistry, Biology, Environment, Health, Technology, Defence) with weight bonuses for Indian scientific organizations (ISRO, DRDO, CSIR, ICMR, etc.).
-4. **AI Summarization & Fallback**:
-   - Primary: Gemini API crafts crisp, strictly factual cards (Title ≤ 60 chars, Fact ≤ 150 chars, Why It Matters ≤ 90 chars, Exam Tags).
-   - Fallback: If Gemini is unavailable, rate-limited, or fails, rule-based extraction ensures 5 cards are always delivered.
-5. **Portrait Stock Imagery**: Fetches relevant portrait background images using the Pexels API.
-6. **Firestore Publishing**: Writes the single day document to `science_facts/YYYY-MM-DD` and cleans up documents older than 60 days.
+1. **Fetches news RSS feeds** from `sources.json` and `sources_subjects.json` (PIB, The Hindu, Indian Express
+   Explained, Mongabay India, LiveMint, NASA, ScienceDaily, Phys.org ...). A feed can carry a `"subject"` hint.
+2. **Adds evergreen topics.** News alone cannot fill Polity, History or Geography every day, so
+   `topics.json` holds ~780 hand-picked Wikipedia topics (Fundamental Rights, Battle of Plassey, Western Ghats ...).
+   Each night the next unused topics are fetched. History also gets an Indian "on this day" event when one exists.
+3. **Ranks news per subject** by keyword evidence (`factbot/ranker.py`), drops junk and general politics noise,
+   and fills each subject's quota: best news first (capped), then evergreen topics.
+4. **Writes the cards with Gemini** in batches of 9 articles (title ≤ 60, fact ≤ 150, why-it-matters ≤ 90 chars,
+   exam tags). If Gemini is down or out of quota, rule-based cards are used, so the day is never empty.
+5. **Adds a portrait image** from Pexels (tries the AI's query, then the subject's own queries).
+6. **Publishes** one document `science_facts/YYYY-MM-DD` with `facts[]` and a `subjects[]` ring list.
+   Day documents older than 60 days are deleted.
+7. **No repeats**: a source URL used in the last 30 days is never used again.
+
+### Every card is complete and self-contained
+
+The reader must learn the fact from the card alone and never open the source link. So before a card is
+published it passes one gate (`ai.card_ok`):
+
+- the **fact** is 1-2 whole sentences (30-150 chars) ending with a full stop; it is never cut in the middle
+- no `…` / `...` anywhere (fact, title, why-it-matters, tags); half-finished RSS headlines are cleaned
+- no page chrome: paywall / login / cookie / "read more" text is thrown away (`sources.is_boilerplate`)
+- if the AI card fails the gate, a rule-based card made from whole sentences of the article is used
+- if even that is impossible, the article is **dropped** and a spare candidate takes its place
+- a long sentence is shortened only at a clause break (`…in 1925.`), never with an ellipsis
+
+If a subject ends with fewer cards than its quota, it is because nothing complete was available. That is
+intended: fewer, complete cards beat more, broken ones.
+
+Change quotas, emoji, hints and image queries in `factbot/subjects.py`; add topics in `topics.json`;
+tune keywords in `factbot/ranker.py`. Data contract: `docs/SCHEMA.md`. App side: `docs/APP_CHANGES.md`.
 
 ---
 
@@ -25,74 +60,86 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# Run tests
-pytest -q
+# Run tests (all offline)
+python -m pytest -q
 
-# Test RSS feed sources
+# Check that every news feed still works (set "enabled": false for FAIL ones)
 python main.py --check-sources
 
-# Dry run (builds cards and prints JSON to stdout without modifying Firestore)
+# Check that every Wikipedia title in topics.json exists (takes a minute or two; fix or delete FAIL lines)
+python main.py --check-topics
+
+# Preview: builds today's cards and prints them as readable text, grouped by subject (does NOT touch Firestore)
+python main.py --preview
+
+# Dry run: same, but prints the raw JSON
 python main.py --dry-run
 
-# Run for a specific date (dry-run)
-python main.py --dry-run --date 2026-11-18
+# Dry run for a specific date
+python main.py --dry-run --date 2026-11-26
 
 # Production run (writes to Firestore)
 python main.py
 
-# Force rebuild today even if already published
+# Rebuild a day that already exists (needed once after upgrading from the old 5-fact format)
 python main.py --force
 ```
+
+Optional environment variables: `GEMINI_API_KEY`, `PEXELS_API_KEY`, `FIREBASE_SERVICE_ACCOUNT` (JSON text) or
+`GOOGLE_APPLICATION_CREDENTIALS` (file path), `FIRESTORE_COLLECTION` (default `science_facts`),
+`GEMINI_MODEL`, `FACTS_PER_SUBJECT` (force the same number of facts for every subject).
 
 ---
 
 ## Required GitHub Repository Secrets
 
-Add these secrets under your GitHub repository:  
 **Settings** → **Secrets and variables** → **Actions** → **New repository secret**
 
 | Secret Name | Purpose | Where to Get It |
 |---|---|---|
-| `FIREBASE_SERVICE_ACCOUNT` | Full JSON credentials of Firebase Admin service account | Firebase Console → Project Settings → Service accounts → Generate new private key. Paste the entire JSON file contents. |
-| `GEMINI_API_KEY` | Google Gemini API key for AI summarization | [Google AI Studio](https://aistudio.google.com/) → Get API key. |
-| `PEXELS_API_KEY` | Pexels REST API key for portrait stock photos | [Pexels API Portal](https://www.pexels.com/api/) → Request an API Key. |
+| `FIREBASE_SERVICE_ACCOUNT` | Full JSON credentials of a Firebase Admin service account | Firebase Console → Project Settings → Service accounts → Generate new private key. Paste the entire JSON text. |
+| `GEMINI_API_KEY` | Gemini API key for the card text | [Google AI Studio](https://aistudio.google.com/) → Get API key |
+| `PEXELS_API_KEY` | Pexels API key for portrait photos | [Pexels API](https://www.pexels.com/api/) |
 
-> [!NOTE]
-> The workflow sets `FIRESTORE_COLLECTION=science_facts` automatically as an environment variable in `.github/workflows/nightly.yml`.
+The workflow sets `FIRESTORE_COLLECTION=science_facts` itself. Never commit the service-account JSON
+(`.gitignore` already excludes the usual file names).
 
 ---
+
+## Going Live (first time)
+
+1. `python main.py --check-topics` and `python main.py --check-sources`; fix what fails.
+2. `python main.py --preview` and read every card (it must make sense without opening any link).
+3. Push to GitHub, add the three secrets.
+4. **Actions** → **Nightly Science Facts Pipeline** → **Run workflow** with **Force rebuild** ticked once, so
+   today's old-format document is replaced by the new one.
+5. From then on it runs by itself every night.
 
 ## How to Run Manually
 
-1. Go to the repository on GitHub.
-2. Navigate to the **Actions** tab.
-3. Click on the **Nightly Science Facts Pipeline** workflow in the left sidebar.
-4. Click **Run workflow** dropdown on the right:
-   - Check **Force rebuild** if today's document was already generated and you wish to regenerate it.
-   - Enter a date in `YYYY-MM-DD` format if you wish to generate facts for a past or specific date.
-5. Click the green **Run workflow** button.
-
----
+1. Repository → **Actions** tab → **Nightly Science Facts Pipeline**.
+2. **Run workflow**: tick **Force rebuild** to regenerate an existing day, and/or enter a date `YYYY-MM-DD`.
 
 ## How to Monitor and See Failures
 
-1. In the **Actions** tab, failed workflow runs are marked with a red ❌ icon.
-2. Click the failed run and open the `publish-science-facts` job to inspect stdout and stderr logs.
-3. `main.py` exits with non-zero code `1` when fewer than 3 facts are available or a fatal network error occurs, triggering an automated email notification from GitHub Actions to the repository owner.
+1. In the **Actions** tab a failed run shows a red ❌; open the `publish-science-facts` job for the logs.
+2. `main.py` exits with code `1` when fewer than 12 facts could be built, and GitHub then emails the repository owner.
+3. Useful log lines: `evergreen <Subject>: n/m topics ready`, `Gemini failed for articles ...`,
+   `subject <Name> has no facts today`, `dropped '...': no complete, self-contained fact could be made`.
 
 ---
 
 ## Changing the Schedule
 
-GitHub Actions cron triggers use standard **UTC** time.
+GitHub cron uses **UTC**. IST is UTC+05:30, so 00:00 IST is `18:30 UTC` of the previous day:
 
-- Indian Standard Time (IST) is **UTC + 05:30**.
-- Midnight IST (`00:00 IST`) corresponds to **`18:30 UTC`** on the previous calendar day.
-- In `.github/workflows/nightly.yml`:
-  ```yaml
-  schedule:
-    - cron: "30 18 * * *"  # 00:00 IST
-    - cron: "30 19 * * *"  # 01:00 IST (backup run, idempotent)
-  ```
+```yaml
+schedule:
+  - cron: "30 18 * * *"  # 00:00 IST
+  - cron: "30 19 * * *"  # 01:00 IST (backup run; does nothing if the day is already published)
+```
+
 > [!IMPORTANT]
-> GitHub Actions scheduled jobs can experience queuing delays during peak hours (usually between 3 to 15 minutes). The app's repository is designed to fall back gracefully to the most recent published document if today's document has not landed yet.
+> Scheduled runs can start 3–15 minutes late, and GitHub switches scheduled workflows off after 60 days
+> without repository activity (public repos). The app should fall back to the newest earlier document if today's
+> has not landed yet.

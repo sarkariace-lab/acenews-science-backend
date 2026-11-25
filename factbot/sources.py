@@ -44,6 +44,8 @@ class Article:
     published: datetime | None
     source: str
     weight: float = 1.0
+    subject: str | None = None   # forced subject (evergreen items) or a feed's hint
+    evergreen: bool = False      # True = static reference topic, not a news item
 
 
 def clean_text(raw: str) -> str:
@@ -51,6 +53,31 @@ def clean_text(raw: str) -> str:
     raw = _TAG_RE.sub(" ", raw)
     raw = html.unescape(raw)
     return _WS_RE.sub(" ", raw).strip()
+
+
+# Paywall / login / cookie / share-button text that sites put into pages and feeds.
+# It must never become a "fact" (e.g. "Subscribed with another email? Logout and Login ...").
+_BOILERPLATE_RE = re.compile(
+    r"subscribed with another email|logout and login|log in to (read|continue)|login to (read|continue)|"
+    r"sign in to (read|continue)|sign up to (read|continue)|subscribe to (read|continue|our|the)|"
+    r"already a subscriber|subscribers? only|to continue reading|continue reading|"
+    r"read more|click here|accept (all )?cookies|we use cookies|privacy policy|terms of (use|service)|"
+    r"all rights reserved|follow us on|download the app|sign up for (our|the) newsletter|"
+    r"share this (article|story)|this content is (only )?for|already registered|"
+    r"enable javascript|ad blocker|adblock",
+    re.I,
+)
+_BOILERPLATE_MAX_LEN = 220   # real article paragraphs are longer; page chrome is short
+
+
+def is_boilerplate(text: str) -> bool:
+    """True for short snippets of page chrome (paywall, login, cookie banners, share buttons)."""
+    text = (text or "").strip()
+    return bool(text) and len(text) < _BOILERPLATE_MAX_LEN and bool(_BOILERPLATE_RE.search(text))
+
+
+def _usable_summary(text: str) -> str:
+    return "" if is_boilerplate(text) else text
 
 
 def _local(tag: str) -> str:
@@ -130,7 +157,7 @@ def _parse_loose(text: str, source_name: str, weight: float) -> list[Article]:
         link = _loose_link(block)
         if not title or not link:
             continue
-        summary = clean_text(_loose_tag(block, "description", "summary", "content:encoded", "content"))
+        summary = _usable_summary(clean_text(_loose_tag(block, "description", "summary", "content:encoded", "content")))
         published = _parse_date(_loose_tag(block, "pubDate", "published", "updated", "dc:date"))
         articles.append(Article(title, link, summary, published, source_name, weight))
     log.info("source %s: XML was broken, recovered %d items with the loose parser",
@@ -154,7 +181,7 @@ def parse_feed(xml_bytes: bytes, source_name: str, weight: float = 1.0) -> list[
         link = _link(el)
         if not title or not link:
             continue
-        summary = clean_text(_child_text(el, "description", "summary", "encoded", "content"))
+        summary = _usable_summary(clean_text(_child_text(el, "description", "summary", "encoded", "content")))
         published = _parse_date(_child_text(el, "pubDate", "published", "updated", "date"))
         articles.append(Article(title, link, summary, published, source_name, weight))
     return articles
@@ -165,7 +192,12 @@ def fetch_feed(source: dict, session: requests.Session, timeout: int) -> list[Ar
     headers = BROWSER_HEADERS if source.get("browser_headers") else None
     resp = session.get(source["url"], timeout=timeout, headers=headers)
     resp.raise_for_status()
-    return parse_feed(resp.content, source["name"], float(source.get("weight", 1.0)))
+    articles = parse_feed(resp.content, source["name"], float(source.get("weight", 1.0)))
+    hint = source.get("subject")  # optional: a feed that is mostly about one subject
+    if hint:
+        for a in articles:
+            a.subject = hint
+    return articles
 
 
 def make_session() -> requests.Session:
@@ -219,7 +251,7 @@ def fetch_body(url: str, session: requests.Session, timeout: int, limit: int = 3
             tag.decompose()
         scope = soup.find("article") or soup
         paragraphs = [clean_text(p.get_text(" ")) for p in scope.find_all("p")]
-        text = " ".join(p for p in paragraphs if len(p) > 60)
+        text = " ".join(p for p in paragraphs if len(p) > 60 and not is_boilerplate(p))
         return text[:limit]
     except Exception as exc:  # noqa: BLE001
         log.info("body fetch failed for %s: %s", url, exc)

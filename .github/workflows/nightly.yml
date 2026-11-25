@@ -2,63 +2,68 @@ name: Nightly Science Facts Pipeline
 
 on:
   schedule:
-    # 00:00 IST is 18:30 UTC previous day
-    - cron: "30 18 * * *"
-    # Backup run 1 hour later (idempotent; skips if day is already published)
-    - cron: "30 19 * * *"
+    # GitHub cron is UTC. IST = UTC+05:30, so 18:30 UTC = 00:00 IST.
+    - cron: "30 18 * * *"   # 00:00 IST  (main run)
+    - cron: "30 19 * * *"   # 01:00 IST  (backup run, does nothing if the day is already published)
   workflow_dispatch:
     inputs:
       force:
-        description: "Force rebuild even if today is already published"
+        description: "Force rebuild even if today's document already exists"
         type: boolean
         default: false
       date:
-        description: "Target IST date (YYYY-MM-DD). Leave empty for today."
+        description: "Date to build, YYYY-MM-DD (empty = today in IST)"
         type: string
+        required: false
         default: ""
 
+# Never run two builds at the same time (the 00:00 run and a manual run could clash).
 concurrency:
-  group: science-facts-nightly
+  group: nightly-science-facts
   cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   publish-science-facts:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-
+    timeout-minutes: 25
     steps:
-      - name: Check out repository
+      - name: Check out code
         uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
+          cache: pip
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+        run: pip install -r requirements.txt
 
-      - name: Run unit tests
-        run: pytest -q
+      - name: Run tests (offline, no secrets needed)
+        run: python -m pytest -q tests/
 
-      - name: Run Science Facts Pipeline
+      - name: Build and publish facts to Firestore
         env:
+          FIRESTORE_COLLECTION: science_facts
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-          FIRESTORE_COLLECTION: science_facts
+          # Manual-run inputs go through env vars, never straight into the shell command.
+          INPUT_FORCE: ${{ github.event.inputs.force }}
+          INPUT_DATE: ${{ github.event.inputs.date }}
         run: |
-          CMD="python main.py"
-          if [ "${{ inputs.force }}" = "true" ]; then
-            CMD="$CMD --force"
+          ARGS=()
+          if [ "$INPUT_FORCE" = "true" ]; then
+            ARGS+=(--force)
           fi
-          if [ -n "${{ inputs.date }}" ]; then
-            CMD="$CMD --date ${{ inputs.date }}"
+          if [ -n "$INPUT_DATE" ]; then
+            if ! [[ "$INPUT_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+              echo "date must look like 2026-11-25" >&2
+              exit 2
+            fi
+            ARGS+=(--date "$INPUT_DATE")
           fi
-          echo "Executing pipeline..."
-          eval $CMD
+          python main.py "${ARGS[@]}"

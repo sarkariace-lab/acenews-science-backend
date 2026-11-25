@@ -2,8 +2,10 @@
 
   python main.py                  # build today's (IST) facts and save to Firestore
   python main.py --dry-run        # build and print JSON, do not touch Firestore
+  python main.py --preview        # same, but prints readable cards grouped by subject (best for review)
   python main.py --force          # rebuild even if today's document already exists
-  python main.py --check-sources  # test every RSS feed in sources.json
+  python main.py --check-sources  # test every RSS feed in sources.json + sources_subjects.json
+  python main.py --check-topics   # test every Wikipedia title in topics.json (takes a minute or two)
 """
 from __future__ import annotations
 
@@ -13,8 +15,9 @@ import logging
 import sys
 from datetime import datetime
 
-from factbot import pipeline
+from factbot import evergreen, pipeline
 from factbot.config import IST, load_settings, load_sources
+from factbot.preview import format_preview
 from factbot.sources import check_sources, make_session
 from factbot.store import FirestoreStore, MemoryStore
 
@@ -22,8 +25,11 @@ from factbot.store import FirestoreStore, MemoryStore
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--preview", action="store_true",
+                        help="dry run that prints readable cards by subject instead of JSON")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--check-sources", action="store_true")
+    parser.add_argument("--check-topics", action="store_true")
     parser.add_argument("--date", help="YYYY-MM-DD (defaults to today in IST)")
     args = parser.parse_args()
 
@@ -34,14 +40,21 @@ def main() -> int:
         check_sources(load_sources(), make_session(), settings.request_timeout)
         return 0
 
+    if args.check_topics:
+        bad = evergreen.check_topics(make_session(), settings.request_timeout)
+        return 1 if bad else 0
+
     day = args.date or datetime.now(IST).date().isoformat()
-    store = MemoryStore() if args.dry_run else FirestoreStore(settings.collection)
+    offline = args.dry_run or args.preview          # --preview never touches Firestore either
+    store = MemoryStore() if offline else FirestoreStore(settings.collection)
 
     result = pipeline.run(settings, store, day, force=args.force)
     if result is None:
         logging.error("run failed: no facts published for %s", day)
         return 1  # non-zero exit makes the GitHub Action fail and email you
-    if args.dry_run:
+    if args.preview:
+        print(format_preview(result))
+    elif args.dry_run:
         print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
     return 0
 

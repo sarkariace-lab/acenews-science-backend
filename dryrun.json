@@ -1,0 +1,527 @@
+{
+  "date": "2026-11-25",
+  "generated_at": "2026-11-25 11:21:36.781859+00:00",
+  "status": "published",
+  "count": 27,
+  "facts": [
+    {
+      "id": "SF-20261125-1",
+      "order": 1,
+      "subject_order": 1,
+      "title": "Supreme Court sets aside Allahabad High Court order…",
+      "fact": "Subscribed with another email? Logout and Login with that one.",
+      "why_it_matters": "Note the Article, Act or constitutional body involved. Common Prelims theme.",
+      "subject": "Polity",
+      "exam_tags": [
+        "CBI",
+        "Supreme Court",
+        "High Court"
+      ],
+      "source_name": "The Hindu National",
+      "source_url": "https://www.thehindu.com/news/national/supreme-court-sets-aside-allahabad-high-court-order-for-cbi-ed-enquiries-into-da-complaint-against-rahul-gandhi/article71741683.ece",
+      "source_published_at": "2026-11-25T09:53:09+00:00"
+    },
+    {
+      "id": "SF-20261125-2",
+      "order": 2,
+      "subject_order": 2,
+      "title": "Scheduled Castes and Scheduled Tribes",
+      "fact": "The Scheduled Castes and Scheduled Tribes are officially designated groups of people and among the most disadvantaged socio-economic groups in India.",
+      "why_it_matters": "Note the Article, Act or constitutional body involved. Common Prelims theme.",
+      "subject": "Polity",
+      "exam_tags": [
+        "Scheduled Castes…",
+        "Polity",
+        "Constitution"
+      ],
+      "source_name": "Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/Scheduled_Castes_and_Scheduled_Tribes",
+      "source_published_at": null
+    },
+    {
+      "id": "SF-20261125-3",
+      "order": 3,
+      "subject_order": 3,
+      "title": "Finance Commission",
+      "fact": "The Finance Commissions are commissions periodically constituted by the President of India under Article 280 of the Indian Constitution to define…",
+      "why_it_matters": "Note the Article, Act or constitutional body involved. Common Prelims theme.",
+      "subject": "Polity",
+      "exam_tags": [
+        "Constitution",
+        "President"
+      ],
+      "source_name": "Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/Finance_Commission_of_India",
+      "source_published_at": null
+    },
+    {
+      "id": "SF-20261125-4",
+      "order": 4,
+      "subject_order": 1,
+      "title": "Demand to rename Wadi railway station after Ambedkar…",
+      "fact": "Dr. Ambedkar reportedly halted at Wadi on April 27, 1945, while travelling from Mumbai to Hyderabad, and interacted with residents.",
+      "why_it_matters": "Note the year, the person and the place. Dates and firsts are asked in exams.",
+      "subject": "History",
+      "exam_tags": [
+        "Ambedkar"
+      ],
+      "source_name": "The Hindu National",
+      "source_url": "https://www.thehindu.com/news/national/karnataka/demand-to-rename-wadi-railway-station-after-ambedkar-during-karnataka-winter-session/article71738882.ece",
+      "source_published_at": "2026-11-25T07:43:14+00:00"
+    },
+    {
+      "id": "SF-20261125-5",
+      "order": 5,
+      "subject_order": 2,
+      "title": "On this day in 1839",
+      "fact": "On 25 November 1839: A cyclone slams into south-eastern India.",
+      "why_it_matters": "Note the year, the person and the place. Dates and firsts are asked in exams.",
+      "subject": "History",
+      "exam_tags": [
+        "On this day in 1839",
+        "History"
+      ],
+      "source_name": "Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/1839_Coringa_cyclone",
+      "source_published_at": null
+    },
+    {
+      "id": "SF-20261125-6",
+      "order": 6,
+      "subject_order": 3,
+      "title": "Kakori conspiracy",
+      "fact": "The Kakori Train robbery was a train robbery that took place at Kakori, a village near Lucknow, on 9 August 1925, during the Indian independence…",
+      "why_it_matters": "Note the year, the person and the place. Dates and firsts are asked in exams.",
+      "subject": "History",
+      "exam_tags": [
+        "HSRA",
+        "Independence"
+      ],
+      "source_name": "Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/Kakori_conspiracy",
+      "source_published_at": null
+    },
+    {
+      "id": "SF-20261125-7",
+      "order": 7,
+      "subject_order": 1,
+      "title": "Carbon-rich soil near old oaks does not attract more…",
+      "fact": "Solitary oaks in traditional Romanian wood pastures create islands of carbon-rich soil around their trunks.",
+      "why_it_matters": "Note the location, the physical feature and where it lies on the map.",
+      "subject": "Geography",
+      "exam_tags": [
+        "Soil"
+      ],
+      "source_name": "Phys.org",
+      "source_url": "https://phys.org/news/2026-11-carbon-rich-soil-oaks-earthworms.html",
+      "source_published_at": "2026-11-24T23:10:02+00:00"
+    },
+    {
+      "id": "SF-20261125-8",
+      "order": 8,
+      "subject_order": 2,
+      "title": "Siliguri Corridor",
+      "fact": "The Siliguri Corridor, also known as the \"Chicken's Neck\", is a stretch of land around the city of Siliguri in West Bengal state of India.",
+      "why_it_matters": "Note the location, the physical feature and where it lies on the map.",
+      "subject": "Geography",
+      "exam_tags": [
+        "Siliguri Corridor",
+        "Geography"
+      ],
+      "source_name": "Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/Siliguri_Corridor",
+      "source_published_at": null
+    },
+    {
+      "id": "SF-20261125-9",
+      "order": 9,
+      "subject_order": 3,
+      "title": "Sahara",
+      "fact": "The Sahara is a desert spanning North Africa.",
+      "why_it_matters": "Note the location, the physical feature and where it lies on the map.",
+      "subject": "Geography",
+      "exam_tags": [
+        "Antarctica",
+        "Desert",
+        "Arctic"
+      ],
+      "source_name": "Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/Sahara",
+      "source_published_at": null
+    },
+    {
+      "id": "SF-20261125-10",
+      "order": 10,
+      "subject_order": 1,
+      "title": "Fertilizer subsidy may rise 15% to ₹2.5 trillion even as…",
+      "fact": "India’s fertilizer subsidy bill could rise 15% to ₹2.5 trillion in FY27, near its record high, as global prices climb despite weaker demand.",
+      "why_it_matters": "Note the body (RBI, SEBI, NITI), the scheme or index, and the key figure.",
+      "subject": "Economy",
+      "exam_tags": [
+        "FY27",
+        "Subsidy"
+      ],
+      "source_name": "LiveMint Economy",
+      "source_url": "https://www.livemint.com/economy/fertilizer-subsidy-record-urea-dap-sales-fall-finance-ministry-11795429979170.html",
+      "source_published_at": "2026-11-23T14:48:30+00:00"
+    },
+    {
+      "id": "SF-20261125-11",
+      "order": 11,
+      "subject_order": 2,
+      "title": "Protein prices bite as food inflation squeezes Indian…",
+      "fact": "Food inflation more than doubles since April, with prices of proteins such as milk, pulses, meats and eggs soaring.",
+      "why_it_matters": "Note the body (RBI, SEBI, NITI), the scheme or index, and the key figure.",
+      "subject": "Economy",
+      "exam_tags": [
+        "Inflation"
+      ],
+      "source_name": "LiveMint Economy",
+      "source_url": "https://www.livemint.com/economy/protein-prices-food-inflation-meat-eggs-pulses-indian-households-11795085417616.html",
+      "source_published_at": "2026-11-23T00:30:39+00:00"
+    },
+    {
+      "id": "SF-20261125-12",
+      "order": 12,
+      "subject_order": 3,
+      "title": "Unified Payments Interface",
+      "fact": "Unified Payments Interface (UPI) is an Indian instant payment system and protocol developed by the National Payments Corporation of India (NPCI)…",
+      "why_it_matters": "Note the body (RBI, SEBI, NITI), the scheme or index, and the key figure.",
+      "subject": "Economy",
+      "exam_tags": [
+        "UPI",
+        "NPCI",
+        "P2P",
+        "P2M"
+      ],
+      "source_name": "Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/Unified_Payments_Interface",
+      "source_published_at": null
+    },
+    {
+      "id": "SF-20261125-13",
+      "order": 13,
+      "subject_order": 1,
+      "title": "COP31 talks fail as EU, others reject any climate deal…",
+      "fact": "Subscribed with another email? Logout and Login with that one.",
+      "why_it_matters": "Note the report or convention, the year, the place and the key numbers.",
+      "subject": "Environment",
+      "exam_tags": [
+        "COP31",
+        "COP",
+        "Climate"
+      ],
+      "source_name": "The Hindu Environment",
+      "source_url": "https://www.thehindu.com/sci-tech/energy-and-environment/cop31-fails-to-agree-on-climate-deal-in-chaotic-finale/article71731651.ece",
+      "source_published_at": "2026-11-24T08:53:47+00:00"
+    },
+    {
+      "id": "SF-20261125-14",
+      "order": 14,
+      "subject_order": 2,
+      "title": "Fossil fuel divide fractures consensus at climate talks…",
+      "fact": "The UN climate summit in Antalya in Türkiye ended in a deadlock after nations could not agree even to reaffirm a transition away from fossil fuels.",
+      "why_it_matters": "Note the report or convention, the year, the place and the key numbers.",
+      "subject": "Environment",
+      "exam_tags": [
+        "Climate"
+      ],
+      "source_name": "Mongabay India",
+      "source_url": "https://india.mongabay.com/2026/11/fossil-fuel-divide-fractures-consensus-at-climate-talks-in-antalya/",
+      "source_published_at": "2026-11-23T16:01:46+00:00"
+    },
+    {
+      "id": "SF-20261125-15",
+      "order": 15,
+      "subject_order": 3,
+      "title": "Paris Agreement",
+      "fact": "The Paris Agreement is an international treaty on climate change that was signed in 2016.",
+      "why_it_matters": "Note the report or convention, the year, the place and the key numbers.",
+      "subject": "Environment",
+      "exam_tags": [
+        "UNFCCC",
+        "Climate"
+      ],
+      "source_name": "Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/Paris_Agreement",
+      "source_published_at": null
+    },
+    {
+      "id": "SF-20261125-16",
+      "order": 16,
+      "subject_order": 1,
+      "title": "This tiny spider named after Stephen Colbert has a genome…",
+      "fact": "A tiny California trapdoor spider named after Stephen Colbert has a genome roughly 50% larger than a human's, despite being only about the size of…",
+      "why_it_matters": "Note the organisation (ICMR, WHO, IUCN), the species or disease, and key data.",
+      "subject": "Biology",
+      "exam_tags": [
+        "DNA",
+        "Genome",
+        "Evolution"
+      ],
+      "source_name": "ScienceDaily",
+      "source_url": "https://www.sciencedaily.com/releases/2026/11/261122060343.htm",
+      "source_published_at": "2026-11-23T03:54:27+00:00"
+    },
+    {
+      "id": "SF-20261125-17",
+      "order": 17,
+      "subject_order": 2,
+      "title": "Underwater robots reveal first salp species known to live…",
+      "fact": "Salps are barrel-shaped gelatinous animals that play an important role in ocean ecosystems.",
+      "why_it_matters": "Note the organisation (ICMR, WHO, IUCN), the species or disease, and key data.",
+      "subject": "Biology",
+      "exam_tags": [
+        "MBARI",
+        "Species"
+      ],
+      "source_name": "Phys.org",
+      "source_url": "https://phys.org/news/2026-11-underwater-robots-reveal-salp-species.html",
+      "source_published_at": "2026-11-25T00:40:01+00:00"
+    },
+    {
+      "id": "SF-20261125-18",
+      "order": 18,
+      "subject_order": 3,
+      "title": "Pandemic",
+      "fact": "A pandemic is an epidemic of an infectious disease that has a sudden increase in cases and spreads across a large region, for instance multiple…",
+      "why_it_matters": "Note the organisation (ICMR, WHO, IUCN), the species or disease, and key data.",
+      "subject": "Biology",
+      "exam_tags": [
+        "Pandemic",
+        "Disease"
+      ],
+      "source_name": "Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/Pandemic",
+      "source_published_at": null
+    },
+    {
+      "id": "SF-20261125-19",
+      "order": 19,
+      "subject_order": 1,
+      "title": "Physicists trap antimatter in a breakthrough that could…",
+      "fact": "Positrons are the antimatter counterpart of an electron. Physicists trapped a positron and cooled it to temperatures near absolute zero.",
+      "why_it_matters": "Note the discovery, the institution and the scientific principle behind it.",
+      "subject": "Science",
+      "exam_tags": [
+        "Physics",
+        "Particle"
+      ],
+      "source_name": "ScienceDaily Space",
+      "source_url": "https://www.sciencedaily.com/releases/2026/11/261124055849.htm",
+      "source_published_at": "2026-11-25T10:06:22+00:00"
+    },
+    {
+      "id": "SF-20261125-20",
+      "order": 20,
+      "subject_order": 2,
+      "title": "Vikram Sarabhai",
+      "fact": "Vikram Ambalal Sarabhai was an Indian physicist and astronomer who initiated space research and helped to develop nuclear power in India.",
+      "why_it_matters": "Note the discovery, the institution and the scientific principle behind it.",
+      "subject": "Science",
+      "exam_tags": [
+        "Vikram Sarabhai",
+        "Science"
+      ],
+      "source_name": "Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/Vikram_Sarabhai",
+      "source_published_at": null
+    },
+    {
+      "id": "SF-20261125-21",
+      "order": 21,
+      "subject_order": 1,
+      "title": "Ancient rocks from the Moon’s far side rewrite the Solar…",
+      "fact": "Scientists studying ancient rocks from the Moon’s far side have uncovered surprising evidence that challenges decades of thinking about the Solar…",
+      "why_it_matters": "Space missions come up in Prelims. Note the agency, rocket and objective.",
+      "subject": "Space",
+      "exam_tags": [
+        "Moon",
+        "Asteroid"
+      ],
+      "source_name": "ScienceDaily Space",
+      "source_url": "https://www.sciencedaily.com/releases/2026/11/261121221136.htm",
+      "source_published_at": "2026-11-24T10:24:43+00:00"
+    },
+    {
+      "id": "SF-20261125-22",
+      "order": 22,
+      "subject_order": 2,
+      "title": "A space telescope hunting for dark matter just discovered…",
+      "fact": "ESA’s Euclid space telescope has discovered its first previously unknown comet, despite being designed to study distant galaxies and the mysteries…",
+      "why_it_matters": "Space missions come up in Prelims. Note the agency, rocket and objective.",
+      "subject": "Space",
+      "exam_tags": [
+        "ESA",
+        "Telescope",
+        "Space",
+        "Orbit"
+      ],
+      "source_name": "ScienceDaily Space",
+      "source_url": "https://www.sciencedaily.com/releases/2026/11/261124055852.htm",
+      "source_published_at": "2026-11-25T10:35:04+00:00"
+    },
+    {
+      "id": "SF-20261125-23",
+      "order": 23,
+      "subject_order": 3,
+      "title": "Hubble Space Telescope",
+      "fact": "The Hubble Space Telescope is a space telescope that was launched into low Earth orbit in 1990 on STS-31 and remains in operation.",
+      "why_it_matters": "Space missions come up in Prelims. Note the agency, rocket and objective.",
+      "subject": "Space",
+      "exam_tags": [
+        "STS-31",
+        "NASA",
+        "GSFC",
+        "Telescope"
+      ],
+      "source_name": "Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/Hubble_Space_Telescope",
+      "source_published_at": null
+    },
+    {
+      "id": "SF-20261125-24",
+      "order": 24,
+      "subject_order": 1,
+      "title": "Laser light reveals where electrons accumulate…",
+      "fact": "Stacking semiconductors—the chips that power phones, computers and so much more—enables quicker signal movement with less energy, but how does…",
+      "why_it_matters": "Note the technology, the Indian mission or scheme linked to it, and its use.",
+      "subject": "Technology",
+      "exam_tags": [
+        "Semiconductor"
+      ],
+      "source_name": "Phys.org",
+      "source_url": "https://phys.org/news/2026-11-laser-reveals-electrons-accumulate-atomically.html",
+      "source_published_at": "2026-11-25T00:40:05+00:00"
+    },
+    {
+      "id": "SF-20261125-25",
+      "order": 25,
+      "subject_order": 2,
+      "title": "Quantum ingenuity can sidestep limits of conventional…",
+      "fact": "For decades, computers have steadily grown faster and more powerful.",
+      "why_it_matters": "Note the technology, the Indian mission or scheme linked to it, and its use.",
+      "subject": "Technology",
+      "exam_tags": [
+        "Quantum"
+      ],
+      "source_name": "Phys.org",
+      "source_url": "https://phys.org/news/2026-11-quantum-ingenuity-sidestep-limits-conventional.html",
+      "source_published_at": "2026-11-25T01:00:01+00:00"
+    },
+    {
+      "id": "SF-20261125-26",
+      "order": 26,
+      "subject_order": 1,
+      "title": "Japan-Europe spacecraft BepiColombo begins orbit…",
+      "fact": "Subscribed with another email? Logout and Login with that one.",
+      "why_it_matters": "Note the system name, the developing body (DRDO, BARC...) and its purpose.",
+      "subject": "Defence",
+      "exam_tags": [],
+      "source_name": "The Hindu Science",
+      "source_url": "https://www.thehindu.com/sci-tech/science/japan-europe-spacecraft-bepicolombo-begins-orbit-of-mercury-with-a-glitch-reported/article71733234.ece",
+      "source_published_at": "2026-11-24T04:52:01+00:00"
+    },
+    {
+      "id": "SF-20261125-27",
+      "order": 27,
+      "subject_order": 2,
+      "title": "No first use",
+      "fact": "A no first use (NFU) policy is a commitment by a nuclear power not to initiate the use of nuclear weapons.",
+      "why_it_matters": "Note the system name, the developing body (DRDO, BARC...) and its purpose.",
+      "subject": "Defence",
+      "exam_tags": [
+        "NFU",
+        "WMD",
+        "Nuclear"
+      ],
+      "source_name": "Wikipedia",
+      "source_url": "https://en.wikipedia.org/wiki/No_first_use",
+      "source_published_at": null
+    }
+  ],
+  "subjects": [
+    {
+      "name": "Polity",
+      "emoji": "🏛️",
+      "order": 1,
+      "count": 3,
+      "cover_url": null,
+      "cover_color": null
+    },
+    {
+      "name": "History",
+      "emoji": "📜",
+      "order": 2,
+      "count": 3,
+      "cover_url": null,
+      "cover_color": null
+    },
+    {
+      "name": "Geography",
+      "emoji": "🌏",
+      "order": 3,
+      "count": 3,
+      "cover_url": null,
+      "cover_color": null
+    },
+    {
+      "name": "Economy",
+      "emoji": "📈",
+      "order": 4,
+      "count": 3,
+      "cover_url": null,
+      "cover_color": null
+    },
+    {
+      "name": "Environment",
+      "emoji": "🌿",
+      "order": 5,
+      "count": 3,
+      "cover_url": null,
+      "cover_color": null
+    },
+    {
+      "name": "Biology",
+      "emoji": "🧬",
+      "order": 6,
+      "count": 3,
+      "cover_url": null,
+      "cover_color": null
+    },
+    {
+      "name": "Science",
+      "emoji": "⚗️",
+      "order": 7,
+      "count": 2,
+      "cover_url": null,
+      "cover_color": null
+    },
+    {
+      "name": "Space",
+      "emoji": "🚀",
+      "order": 8,
+      "count": 3,
+      "cover_url": null,
+      "cover_color": null
+    },
+    {
+      "name": "Technology",
+      "emoji": "💡",
+      "order": 9,
+      "count": 2,
+      "cover_url": null,
+      "cover_color": null
+    },
+    {
+      "name": "Defence",
+      "emoji": "🛡️",
+      "order": 10,
+      "count": 2,
+      "cover_url": null,
+      "cover_color": null
+    }
+  ],
+  "is_active": true,
+  "schema_version": 3
+}

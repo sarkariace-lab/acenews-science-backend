@@ -1,87 +1,54 @@
-# Project Plan — Science Facts Backend
+# Project Plan — Facts Backend
 
-## What Exists
+## Status: subject-wise story section (schema v3) — implemented
+
+Goal: one story ring per exam subject (Polity, History, Geography, Economy, Environment, Biology,
+Science, Space, Technology, Defence), filled every night from the internet and published to Firestore.
+
+## Files
 
 | File | Purpose |
 |------|---------|
-| `main.py` | CLI entry point (`--dry-run`, `--force`, `--check-sources`, `--date`) |
-| `factbot/config.py` | `Settings` dataclass + `load_settings()` from env vars |
-| `factbot/sources.py` | RSS fetch, `Article` dataclass, `parse_feed`, `fetch_all`, `fetch_body` |
-| `factbot/ranker.py` | `score_article`, `select_top`, `Candidate` dataclass, `KEYWORDS` |
-| `factbot/ai.py` | `call_gemini`, `enrich`, `fallback_fact` — produces AI-enriched cards |
-| `factbot/pipeline.py` | `build_payload` (pure fn) + `run` (fetch→rank→enrich→store) |
+| `main.py` | CLI (`--preview`, `--dry-run`, `--force`, `--date`, `--check-sources`, `--check-topics`) |
+| `factbot/subjects.py` | The 10 subjects: ring order, emoji, daily quota, news cap, hint, image queries, legacy-name mapping |
+| `factbot/config.py` | `Settings`, `load_settings()`, `load_sources()` (merges `sources.json` + `sources_subjects.json`) |
+| `factbot/sources.py` | RSS fetch/parse, `Article` (now with `subject`, `evergreen`), `fetch_body` |
+| `factbot/evergreen.py` | Wikipedia topic summaries + "on this day" (History), topic rotation, `--check-topics` |
+| `factbot/preview.py` | Readable text view of a day's cards for `--preview`, plus the complete-fact check count |
+| `factbot/ranker.py` | Keyword scoring per subject, `select_by_subject` (quota + spares, news cap) |
+| `factbot/ai.py` | Gemini in batches of 9, model fallback chain, rule-based fallback cards |
+| `factbot/images.py` | Pexels fetcher |
+| `factbot/pipeline.py` | `build_payload` (pure) + `run` (fetch → select → enrich → images → save) |
 | `factbot/store.py` | `MemoryStore` (tests) + `FirestoreStore` (production) |
-| `tests/test_pipeline.py` | Existing unit tests |
-| `sources.json` | RSS feed list with weights |
-| `requirements.txt` | Python dependencies |
+| `topics.json` | Evergreen topic bank (Wikipedia titles per subject) |
+| `sources_subjects.json` | Extra news feeds with subject hints (verify with `--check-sources`) |
+| `tests/` | Offline unit tests (`test_pipeline.py`, `test_evergreen.py`, `test_quality.py`) |
+| `.github/workflows/nightly.yml` | 00:00 IST schedule + manual run |
+| `docs/SCHEMA.md`, `docs/APP_CHANGES.md` | Data contract and Android changes |
 
-### Legacy Field Names (before this sprint)
-The old `build_payload` output used: `headline`, `exam_angle`, `key_terms`, `category`, `published`.  
-The old day-doc used `is_active` instead of `status: "published"`.  
-Deduplication window was **7 days**; now **30 days**.
+## Design decisions
 
----
+- **Evergreen topics** because RSS has little Polity/History/Geography daily. News is preferred when it is
+  relevant (capped per subject); evergreen fills the rest, so no ring is ever empty.
+- **`subjects[]` in the day document** so the app draws rings directly and never shows duplicates.
+- **Legacy subjects merged** (`Physics`/`Chemistry` → `Science`, `Health` → `Biology`) to keep 10 rings.
+- **Quota enforced on the final subject**, so even if the AI re-labels a story, no ring exceeds its quota.
+- **Spares** (`spares=1`): one extra candidate per subject covers articles the AI skips.
+- **Failures degrade, never abort**: bad feed, missing Wikipedia page, Gemini outage, Pexels error — the
+  day is still published as long as at least 12 facts exist.
 
-## What Changes (This Sprint)
+## Known limits / next steps
 
-### Schema Alignment
-Rename fields to match what the Flutter/Firebase app reads:
-
-| Old field      | New field           | Notes                      |
-|----------------|---------------------|----------------------------|
-| `headline`     | `title`             | Max 60 chars (was 70)      |
-| `fact`         | `fact`              | Max 150 chars (was 280)    |
-| `exam_angle`   | `why_it_matters`    | Max 90 chars (was 160)     |
-| `key_terms`    | `exam_tags`         | Same concept               |
-| `category`     | `subject`           | Enum values changed        |
-| `published`    | `source_published_at` | ISO string, not datetime |
-| `is_active: True` | `status: "published"` | String status        |
-| *(missing)*    | `id`                | `"SF-YYYYMMDD-N"`          |
-| *(missing)*    | `image`             | Pexels image dict          |
-
-### New Files
-- `factbot/images.py` — Pexels API integration
-- `docs/SCHEMA.md` — this sprint's data contract
-- `docs/PLAN.md` — this file
-- `.gitignore` — standard Python + secrets exclusions
-- `.github/workflows/nightly.yml` — GitHub Actions workflow
-- `README.md` — project documentation
-
-### Modified Files
-- `factbot/ai.py` — new PROMPT, new field names, subject mapping
-- `factbot/pipeline.py` — new field names, `id`, `status`, images, cleanup, pub-state
-- `factbot/store.py` — `cleanup_old_docs`, `write_publication_state`
-- `factbot/config.py` — add `pexels_api_key`, `dedupe_days=30`
-- `factbot/ranker.py` — dedupe via `config.dedupe_days` (no code change needed; pipeline passes the value)
-- `requirements.txt` — add `lxml>=5.0`
-- `tests/test_pipeline.py` — new tests for schema, lengths, dedupe, cleanup
-
----
-
-## GitHub Actions Setup
-
-The nightly workflow (`.github/workflows/nightly.yml`) runs at 18:30 UTC and 19:30 UTC (midnight IST ± 30 min). It:
-1. Checks out code
-2. Installs Python 3.12 + pip-cached dependencies
-3. Runs `pytest -q tests/`
-4. Runs `python main.py` (with `--force` / `--date` if the manual trigger sets them)
-
-Required GitHub Secrets:
-- `FIREBASE_SERVICE_ACCOUNT` — service account JSON as a string
-- `GEMINI_API_KEY`
-- `PEXELS_API_KEY`
-
-The workflow hard-codes `FIRESTORE_COLLECTION=science_facts` so the app always reads the right collection regardless of local env defaults.
-
----
+- Topic bank lasts roughly 3–6 weeks per subject before old topics are reused. Add titles to `topics.json` to stretch it.
+- `sources_subjects.json` feed URLs and the Wikipedia titles in `topics.json` could not be tested from the
+  build environment (no network). Run `--check-sources` and `--check-topics` once.
+- Hindi translations (`hi` field) are not produced by this job.
+- Gemini model names in `factbot/ai.py` (`MODEL_FALLBACKS`) should be reviewed now and then.
 
 ## Important Rules
 
 > [!CAUTION]
 > Never write to: `current_affairs`, `_translation_cache`, `_translation_failures`, `_publication_state/nightly`
-
-> [!NOTE]
-> The `factbot/factbot/` nested duplicate directory is ignored; all work is in the top-level `factbot/` package.
 
 > [!TIP]
 > Use `--dry-run` for local testing. It uses `MemoryStore` and prints JSON without touching Firestore.

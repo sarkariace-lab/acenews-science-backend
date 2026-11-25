@@ -15,18 +15,11 @@ log = logging.getLogger(__name__)
 
 PEXELS_SEARCH_URL = "https://api.pexels.com/v1/search"
 
-# Subject -> fallback query when the article's image_query is empty
-SUBJECT_FALLBACK_QUERIES: dict[str, str] = {
-    "Space": "galaxy nebula night sky",
-    "Physics": "quantum physics energy abstract",
-    "Chemistry": "molecules science laboratory",
-    "Biology": "dna genetics biology nature",
-    "Environment": "nature landscape forest mountains",
-    "Health": "medical science dna health",
-    "Technology": "futuristic technology circuit computer",
-    "Defence": "aerospace defence jet sky",
-    "General Science": "science research cosmos",
-}
+from .subjects import SUBJECTS
+
+# Subject -> first fallback query (the full list per subject is in subjects.py)
+SUBJECT_FALLBACK_QUERIES: dict[str, str] = {s.name: s.image_queries[0] for s in SUBJECTS}
+SUBJECT_FALLBACK_QUERIES["General Science"] = "science research cosmos"
 
 
 def fetch_image(

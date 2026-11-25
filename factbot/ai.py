@@ -9,11 +9,14 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 
 import requests
 
 from .config import Settings
 from .ranker import KEYWORDS, Candidate
+from .sources import is_boilerplate
+from .subjects import SUBJECT_BY_NAME, SUBJECT_NAMES, canonical_subject
 
 log = logging.getLogger(__name__)
 
@@ -23,45 +26,55 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:ge
 # once in a while and update this list.
 MODEL_FALLBACKS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"]
 GEMINI_TIMEOUT = 90  # seconds per model attempt
+GEMINI_BATCH = 9     # articles per Gemini request (a full day is ~30 articles -> several requests)
+GEMINI_PAUSE = 2.0   # seconds between batches, keeps free-tier rate limits happy
 
-# Allowed subject values (Firestore schema)
-ALLOWED_SUBJECTS = {"Space", "Physics", "Chemistry", "Biology", "Environment", "Health", "Technology", "Defence"}
+# Allowed subject values (Firestore schema): one story ring per subject in the app
+ALLOWED_SUBJECTS = set(SUBJECT_NAMES)
 
-# Map AI category strings -> subject
-_CATEGORY_TO_SUBJECT: dict[str, str] = {
-    "Space": "Space",
-    "Defence & Nuclear": "Defence",
-    "Biology & Health": "Biology",
-    "Environment & Climate": "Environment",
-    "Technology & AI": "Technology",
-    "Physics & Chemistry": "Physics",
-    "General Science": "Biology",
-}
+# Card size limits (the app's card layout) and the minimum for a card to be worth reading.
+TITLE_MAX, FACT_MAX, WHY_MAX = 60, 150, 90
+TITLE_MIN, FACT_MIN = 3, 30
 
 
 def _model_chain(settings: Settings) -> list[str]:
     return [settings.gemini_model] + [m for m in MODEL_FALLBACKS if m != settings.gemini_model]
 
 
-PROMPT = """You are an editor creating daily "science fact" story cards for Indian \
+PROMPT = """You are an editor creating daily fact story cards for Indian \
 competitive-exam aspirants (UPSC CSE, SSC, State PSC, Banking, Railways, Defence).
+Subjects covered: Polity, History, Geography, Economy, Environment, Biology, Science, \
+Space, Technology, Defence.
+
+The reader sees ONLY your card and never opens the link. So every card must teach ONE complete, \
+concrete, self-contained fact that is useful for exams or general knowledge.
 
 For EACH numbered article below, write one card.
 
 Hard rules:
 - Use ONLY information present in the article text. Never invent numbers, dates, names or places.
-- Write in your own words. Do not copy sentences from the article.
-- Simple English, short sentences, neutral tone.
-- If the article is not really about science, technology, space, environment or health, \
-set "skip" to true and leave the other fields empty.
+- "fact" = one or two COMPLETE sentences stating the actual knowledge: who or what, where, when, \
+how much. Name the subject explicitly. Never start with It, This, These, They, He or She.
+- No teasers and no vague claims ("scientists found surprising evidence", "a new study shows", \
+"experts say"). Say WHAT was found or decided. If the text has no concrete fact, set "skip" to true.
+- Never end with "..." or "…". Every sentence must be finished and make sense on its own.
+- Write in your own words. Do not copy sentences from the article. Simple English, neutral tone.
+- "Source: Wikipedia" items are reference entries, not news. State the single most exam-worthy \
+fact in them (a definition, year, Article number, place, person, institution or number).
+- Keep the "Subject hint" as the subject unless it is clearly wrong.
+- Set "skip" to true (other fields empty) if the text is only a login, paywall or cookie message, \
+is not about one of the subjects above, or is a niche local result with no general-knowledge value.
+
+Style example (do not reuse): "The Finance Commission, set up under Article 280, recommends how \
+tax revenue is shared between the Centre and the States."
 
 Return ONLY a JSON array with one object per article, in the same order, with keys:
   "id": the article number (integer),
   "skip": boolean,
-  "title": max 60 characters — a crisp headline,
-  "fact": max 150 characters, two short sentences max — the core fact,
+  "title": max 60 characters — a complete headline, never cut off,
+  "fact": 50 to 150 characters, two short sentences max — the complete core fact,
   "why_it_matters": max 90 characters — why it matters for a competitive exam (static link, scheme, institution, place),
-  "subject": one of ["Space","Physics","Chemistry","Biology","Environment","Health","Technology","Defence"],
+  "subject": one of ["Polity","History","Geography","Economy","Environment","Biology","Science","Space","Technology","Defence"],
   "exam_tags": array of 2-4 short terms worth remembering for exams,
   "image_query": a 2-3 keyword string suitable for a Pexels image search (e.g. "quantum physics lab")
 
@@ -86,6 +99,7 @@ _ABBREVIATIONS = (
 
 
 def _clip(text: str, limit: int) -> str:
+    """Short labels (tags): cut at a word boundary and mark the cut with an ellipsis."""
     text = (text or "").strip()
     if len(text) <= limit:
         return text
@@ -94,16 +108,67 @@ def _clip(text: str, limit: int) -> str:
     return cut + "…"
 
 
-_EXAM_HINTS = {
-    "Space": "Space missions come up in Prelims. Note the agency, launch vehicle and objective.",
-    "Defence": "Note the system name, the developing body (DRDO, BARC, etc.) and its purpose or range.",
-    "Biology": "Note the organisation (ICMR, WHO, IUCN), the disease or species, and any key figures.",
-    "Health": "Note the organisation (ICMR, WHO, AIIMS), the drug or disease, and key data.",
-    "Environment": "Note the report or convention involved, the year and the key numbers.",
-    "Technology": "Note the technology, the Indian mission or scheme linked to it, and its use.",
-    "Physics": "Note the discovery, the institution and the scientific principle behind it.",
-    "Chemistry": "Note the compound, element or reaction and the institution behind the discovery.",
-}
+def _clip_words(text: str, limit: int) -> str:
+    """Headlines: cut at a word boundary, no ellipsis, never end on a dangling word."""
+    text = (text or "").strip()
+    if len(text) <= limit:
+        return text
+    cut = text[: limit + 1].rsplit(" ", 1)[0].rstrip(",;:- ")
+    return re.sub(r"\b(a|an|the|to|in|of|for|on|with|by|at|and|or)\b$", "", cut, flags=re.I).rstrip(",;:- ")
+
+
+TAG_MAX = 40
+
+
+def _tag_ok(tag: str) -> bool:
+    """Tags are labels: whole or not at all (a clipped 'Scheduled Castes…' is worse than none)."""
+    return bool(tag) and len(tag) <= TAG_MAX and "…" not in tag and "..." not in tag
+
+
+_PRONOUN_START = re.compile(r"^(it|this|these|those|they|he|she|his|her|its|their|such|also|however|but|and|so)\b", re.I)
+_PARENS = re.compile(r"\s*\([^)]*\)")
+
+
+def _ends_sentence(text: str) -> bool:
+    return text.rstrip("\"'”’) ").endswith((".", "!", "?"))
+
+
+def _bad_text(text: str) -> bool:
+    """Empty, cut off with an ellipsis, or page chrome (paywall/login/cookie text)."""
+    t = (text or "").strip()
+    return (not t) or "…" in t or "..." in t or is_boilerplate(t)
+
+
+def card_ok(card: dict | None) -> bool:
+    """Quality gate: a card is published only if a reader learns a complete fact from it alone."""
+    if not card:
+        return False
+    title = str(card.get("title") or "").strip()
+    fact = str(card.get("fact") or "").strip()
+    why = str(card.get("why_it_matters") or "").strip()
+    if _bad_text(title) or _bad_text(fact) or _bad_text(why):
+        return False
+    if not (TITLE_MIN <= len(title) <= TITLE_MAX):
+        return False
+    if not (FACT_MIN <= len(fact) <= FACT_MAX) or not _ends_sentence(fact):
+        return False
+    return len(why) <= WHY_MAX
+
+
+def _fit_sentences(text: str, limit: int) -> str:
+    """Whole sentences of `text` that fit into `limit` chars ('' if not even the first one fits)."""
+    text = (text or "").strip()
+    if len(text) <= limit:
+        return text
+    out = ""
+    for sent in _complete_sentences(text):
+        if len(f"{out} {sent}".strip()) > limit:
+            break
+        out = f"{out} {sent}".strip()
+    return out
+
+
+_EXAM_HINTS = {name: subj.hint for name, subj in SUBJECT_BY_NAME.items()}
 _DEFAULT_HINT = "Note the names, places and numbers in this news."
 
 _ACRONYM_RE = re.compile(r"\b[A-Z][A-Z0-9\-]{2,}\b")
@@ -120,38 +185,106 @@ def _complete_sentences(text: str) -> list[str]:
     for s in sents:
         for abbr, placeholder in _ABBREVIATIONS:
             s = s.replace(placeholder, abbr)
-        if s and s[-1] in ".!?":
+        if s and _ends_sentence(s):
             restored.append(s)
     return restored
 
 
+_WS = re.compile(r"\s+")
+
+# Where a long sentence may be ended early: a comma, or the start of a trailing clause.
+_CLAUSE_BREAK = re.compile(
+    r",\s+|\s+(?=(?:during|while|when|where|which|who|whose|after|before|because|since|although|"
+    r"including|using|under|to)\s)"
+)
+_HAS_VERB = re.compile(
+    r"\b(is|are|was|were|has|have|had|can|could|will|would|refers?|means?|consists?|comprises?|"
+    r"includes?|contains?|forms?|lies|located|known|called|named|[a-z]{3,}ed)\b", re.I)
+_DANGLING = {"a", "an", "the", "of", "in", "on", "at", "and", "or", "by", "with", "for", "as", "to",
+             "is", "was", "are", "were", "that", "than", "from", "into", "its", "their", "his", "her"}
+
+
+def _compress(sentence: str, limit: int = FACT_MAX) -> str | None:
+    """Shorten an over-long sentence by ending it at the last clause that fits.
+
+    "A was B at X, in Y, during Z." -> "A was B at X, in Y."  The result is still a complete
+    statement (needs a verb, no dangling word, balanced brackets); otherwise None.
+    """
+    body = sentence.rstrip(".!? ")
+    best = None
+    for m in _CLAUSE_BREAK.finditer(body):
+        prefix = body[: m.start()].rstrip(",;:- ")
+        if len(prefix) + 1 > limit:
+            break
+        words = prefix.split()
+        if (len(prefix) >= 60 and words and words[-1].lower() not in _DANGLING
+                and prefix.count("(") == prefix.count(")") and _HAS_VERB.search(prefix)):
+            best = prefix
+    return best + "." if best else None
+
+
+def _fit(sentence: str, limit: int = FACT_MAX) -> str | None:
+    """The sentence if it fits; else without (brackets); else ended at an earlier clause; else None."""
+    if len(sentence) <= limit:
+        return sentence
+    short = _WS.sub(" ", _PARENS.sub("", sentence)).strip()
+    if len(short) <= limit:
+        return short
+    return _compress(short, limit)
+
+
+_TITLE_TAIL = {"a", "an", "the", "to", "in", "of", "for", "on", "with", "by", "at", "and", "or", "as",
+               "even", "but", "amid", "after", "while", "over", "from", "that", "than", "is", "are", "was"}
+
+
+def _clean_title(title: str) -> str:
+    """RSS titles are often cut with an ellipsis ('... even as…'): drop it and any dangling words."""
+    title = (title or "").strip()
+    if not title.endswith(("…", "...")):
+        return title
+    words = title.rstrip("….").rstrip().rstrip(",;:- ").split()
+    while words and words[-1].lower() in _TITLE_TAIL:
+        words.pop()
+    return " ".join(words)
+
+
+def _pick_sentences(text: str) -> str:
+    """Complete sentences from `text` that fit a card, or '' when none does."""
+    if not text:
+        return ""
+    sents = [s for s in _complete_sentences(text) if not is_boilerplate(s)]
+    fitted = [_fit(s) for s in sents]
+    start = next((i for i, f in enumerate(fitted) if f and not _PRONOUN_START.match(f)), None)
+    if start is None:   # only pronoun-led sentences left: better than nothing
+        start = next((i for i, f in enumerate(fitted) if f), None)
+    if start is not None:
+        out = fitted[start] or ""
+        for nxt in fitted[start + 1:]:
+            if len(out) >= 60 or nxt is None or len(out) + 1 + len(nxt) > FACT_MAX:
+                break
+            out = f"{out} {nxt}"
+        return out if len(out) >= FACT_MIN else ""
+    # No complete sentence: accept an untruncated fragment that only lacks its final full stop
+    # (some feeds omit it), but never anything that was cut off.
+    frag = text.strip()
+    if frag and not _bad_text(frag) and not _ends_sentence(frag) and FACT_MIN <= len(frag) < FACT_MAX:
+        return frag + "."
+    return ""
+
+
 def _fallback_text(summary: str, title: str, body: str = "") -> str:
-    source_text = summary
-    if (summary.endswith("…") or summary.endswith("...")) and body:
-        source_text = body
-
-    sents = _complete_sentences(source_text)
-    if not sents and body:
-        sents = _complete_sentences(body)
-
-    out = ""
-    for sent in sents:
-        if out and len(out) + 1 + len(sent) > 150:
-            break
-        out = f"{out} {sent}".strip()
-        if len(out) >= 60:
-            break
-
-    if not out:
-        out = summary.rstrip("…. ").strip() or title
-    out = _clip(out, 150)
-    if out[-1] not in ".!?…":
-        out += "."
-    return out
+    """Rule-based fact: complete sentences only. '' means 'nothing good enough'."""
+    truncated = summary.endswith(("…", "..."))
+    order = [body, summary] if (truncated or not summary) and body else [summary, body]
+    for text in order:
+        out = _pick_sentences(text)
+        if out:
+            return out
+    return ""
 
 
 def _category_to_subject(category: str) -> str:
-    return _CATEGORY_TO_SUBJECT.get(category, "Biology")
+    return canonical_subject(category, default="Science")
 
 
 def _key_terms(cand: Candidate) -> list[str]:
@@ -170,34 +303,33 @@ def _key_terms(cand: Candidate) -> list[str]:
         kw = kw.strip()
         if len(kw) >= 3 and not have(kw) and re.search(r"\b" + re.escape(kw) + r"\b", low):
             terms.append(kw.title())
-    return terms[:4]
+    return [t for t in terms if _tag_ok(t)][:4]
 
 
 def _image_query_for_subject(subject: str) -> str:
-    fallback_map = {
-        "Space": "galaxy nebula night sky",
-        "Physics": "quantum physics energy abstract",
-        "Chemistry": "molecules science laboratory",
-        "Biology": "dna genetics biology nature",
-        "Environment": "nature landscape forest mountains",
-        "Health": "medical science dna health",
-        "Technology": "futuristic technology circuit computer",
-        "Defence": "aerospace defence jet sky",
-    }
-    return fallback_map.get(subject, "science research")
+    subj = SUBJECT_BY_NAME.get(subject)
+    return subj.image_queries[0] if subj else "science research"
 
 
-def fallback_fact(cand: Candidate, body: str = "") -> dict:
+def fallback_fact(cand: Candidate, body: str = "") -> dict | None:
+    """Rule-based card (used when the AI is unavailable). None if it cannot be made good enough."""
     art = cand.article
+    fact = _fallback_text(art.summary, art.title, body=body)
+    if not fact:
+        return None
     subject = _category_to_subject(cand.category)
-    return {
-        "title": _clip(art.title, 60),
-        "fact": _fallback_text(art.summary, art.title, body=body),
-        "why_it_matters": _clip(_EXAM_HINTS.get(subject, _DEFAULT_HINT), 90),
-        "exam_tags": _key_terms(cand),
+    tags = _key_terms(cand)
+    if len(tags) < 2 and art.evergreen:      # no acronyms/keywords found: the topic itself is the tag
+        tags = [t for t in (art.title.strip(), subject) if _tag_ok(t) and t not in tags] + tags
+    card = {
+        "title": _clip_words(_clean_title(art.title), TITLE_MAX),
+        "fact": fact,
+        "why_it_matters": _clip(_EXAM_HINTS.get(subject, _DEFAULT_HINT), WHY_MAX),
+        "exam_tags": tags[:4],
         "subject": subject,
         "image_query": _image_query_for_subject(subject),
     }
+    return card if card_ok(card) else None
 
 
 def _valid(item: dict) -> bool:
@@ -213,15 +345,17 @@ def _normalise(item: dict, cand: Candidate) -> dict:
     tags = item.get("exam_tags") or []
     if not isinstance(tags, list):
         tags = []
-    raw_subject = item.get("subject", "")
-    subject = raw_subject if raw_subject in ALLOWED_SUBJECTS else _category_to_subject(cand.category)
+    if cand.article.evergreen:
+        subject = cand.category   # evergreen topics belong to the subject they were picked for
+    else:
+        subject = canonical_subject(item.get("subject")) or _category_to_subject(cand.category)
     image_query = item.get("image_query") or _image_query_for_subject(subject)
+    why = _fit_sentences(str(item.get("why_it_matters") or item.get("exam_angle") or ""), WHY_MAX)
     return {
-        "title": _clip(item.get("title") or item.get("headline", ""), 60),
-        "fact": _clip(item.get("fact", ""), 150),
-        "why_it_matters": _clip(str(item.get("why_it_matters") or item.get("exam_angle") or ""), 90)
-            or _clip(_EXAM_HINTS.get(subject, _DEFAULT_HINT), 90),
-        "exam_tags": [_clip(str(t), 30) for t in tags if str(t).strip()][:4],
+        "title": _clip_words(item.get("title") or item.get("headline", ""), TITLE_MAX),
+        "fact": _fit_sentences(item.get("fact", ""), FACT_MAX),     # whole sentences only, never cut mid-way
+        "why_it_matters": why or _clip(_EXAM_HINTS.get(subject, _DEFAULT_HINT), WHY_MAX),
+        "exam_tags": [t for t in (str(x).strip() for x in tags) if _tag_ok(t)][:4],
         "subject": subject,
         "image_query": str(image_query)[:100],
     }
@@ -237,8 +371,8 @@ def call_gemini(
     for i, (cand, body) in enumerate(zip(candidates, bodies), start=1):
         text = body or cand.article.summary
         blocks.append(
-            f"[{i}] Source: {cand.article.source}\nTitle: {cand.article.title}\n"
-            f"Text: {text[:1800]}"
+            f"[{i}] Source: {cand.article.source}\nSubject hint: {cand.category}\n"
+            f"Title: {cand.article.title}\nText: {text[:1800]}"
         )
     payload = {
         "contents": [{"parts": [{"text": PROMPT.format(articles="\n\n".join(blocks))}]}],
@@ -286,25 +420,39 @@ def enrich(
     """Return one card dict per candidate (None = skip this article)."""
     results: dict[int, dict] = {}
     if settings.gemini_api_key and session is not None:
-        try:
-            for item in call_gemini(candidates, bodies, settings, session):
-                idx = int(item.get("id", 0)) - 1
-                if 0 <= idx < len(candidates):
-                    results[idx] = item
-        except Exception as exc:  # noqa: BLE001
-            log.warning("Gemini failed, using rule-based fallback: %s", exc)
-            results = {}
+        # A full day has ~30 articles: ask Gemini in batches. A failed batch only
+        # affects its own articles, which get rule-based cards instead.
+        for start in range(0, len(candidates), GEMINI_BATCH):
+            chunk = candidates[start:start + GEMINI_BATCH]
+            chunk_bodies = bodies[start:start + GEMINI_BATCH]
+            if start and GEMINI_PAUSE:
+                time.sleep(GEMINI_PAUSE)
+            try:
+                for item in call_gemini(chunk, chunk_bodies, settings, session):
+                    idx = int(item.get("id", 0)) - 1
+                    if 0 <= idx < len(chunk):
+                        results[start + idx] = item
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Gemini failed for articles %d-%d, using rule-based fallback: %s",
+                            start + 1, start + len(chunk), exc)
     else:
         log.info("No GEMINI_API_KEY set, using rule-based fallback")
 
     cards: list[dict | None] = []
+    dropped = 0
     for i, cand in enumerate(candidates):
         item = results.get(i)
         if item is not None and item.get("skip"):
-            cards.append(None)               # model judged it off-topic
-        elif item is not None and _valid(item):
-            cards.append(_normalise(item, cand))
-        else:
+            cards.append(None)               # model judged it off-topic / no concrete fact
+            continue
+        card = _normalise(item, cand) if (item is not None and _valid(item)) else None
+        if not card_ok(card):                # AI card missing or not a complete fact -> rule-based
             body = bodies[i] if i < len(bodies) else ""
-            cards.append(fallback_fact(cand, body=body))
+            card = fallback_fact(cand, body=body)
+            if card is None:
+                dropped += 1
+                log.info("dropped %r: no complete, self-contained fact could be made", cand.article.title[:70])
+        cards.append(card)                   # None = skipped, a spare candidate takes its place
+    if dropped:
+        log.info("%d of %d candidates dropped by the quality check", dropped, len(candidates))
     return cards

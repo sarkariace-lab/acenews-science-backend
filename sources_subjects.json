@@ -1,0 +1,12 @@
+[
+  {"name": "The Hindu National", "url": "https://www.thehindu.com/news/national/feeder/default.rss", "weight": 1.0, "subject": "Polity", "enabled": true},
+  {"name": "The Hindu Economy", "url": "https://www.thehindu.com/business/Economy/feeder/default.rss", "weight": 1.0, "subject": "Economy", "enabled": true},
+  {"name": "The Hindu Environment", "url": "https://www.thehindu.com/sci-tech/energy-and-environment/feeder/default.rss", "weight": 1.2, "subject": "Environment", "enabled": true},
+  {"name": "The Hindu Science", "url": "https://www.thehindu.com/sci-tech/science/feeder/default.rss", "weight": 1.2, "enabled": true},
+  {"name": "The Hindu History & Culture", "url": "https://www.thehindu.com/society/history-and-culture/feeder/default.rss", "weight": 1.0, "subject": "History", "enabled": true},
+  {"name": "Indian Express Explained", "url": "https://indianexpress.com/section/explained/feed/", "weight": 1.3, "enabled": true},
+  {"name": "Mongabay India", "url": "https://india.mongabay.com/feed/", "weight": 1.1, "subject": "Environment", "enabled": true},
+  {"name": "LiveMint Economy", "url": "https://www.livemint.com/rss/economy", "weight": 1.0, "subject": "Economy", "enabled": true},
+  {"name": "ScienceDaily Earth & Climate", "url": "https://www.sciencedaily.com/rss/earth_climate.xml", "weight": 0.8, "enabled": true},
+  {"name": "ScienceDaily Space", "url": "https://www.sciencedaily.com/rss/space_time.xml", "weight": 0.8, "subject": "Space", "enabled": true}
+]

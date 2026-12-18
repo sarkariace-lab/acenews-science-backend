@@ -15,7 +15,7 @@ try:  # defusedxml protects against malicious XML from third-party feeds
 except ImportError:  # pragma: no cover
     from xml.etree import ElementTree as ET
 
-from .config import USER_AGENT
+from .config import load_sources
 
 log = logging.getLogger(__name__)
 
@@ -25,16 +25,6 @@ _WS_RE = re.compile(r"\s+")
 _BARE_AMP_RE = re.compile(r"&(?!(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9A-Fa-f]+);)")
 _BAD_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 _XML_ENC_RE = re.compile(r"^(<\?xml[^>]*?)\s+encoding=[\"'][^\"']*[\"']")
-
-BROWSER_HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-    ),
-    "Accept": "application/rss+xml, application/xml, text/xml, */*;q=0.8",
-    "Accept-Language": "en-IN,en;q=0.9",
-}
-
 
 @dataclass
 class Article:
@@ -188,9 +178,7 @@ def parse_feed(xml_bytes: bytes, source_name: str, weight: float = 1.0) -> list[
 
 
 def fetch_feed(source: dict, session: requests.Session, timeout: int) -> list[Article]:
-    # Some sites (e.g. PIB) reject non-browser clients; opt in per source in sources.json.
-    headers = BROWSER_HEADERS if source.get("browser_headers") else None
-    resp = session.get(source["url"], timeout=timeout, headers=headers)
+    resp = session.get(source["url"], timeout=timeout)
     resp.raise_for_status()
     articles = parse_feed(resp.content, source["name"], float(source.get("weight", 1.0)))
     hint = source.get("subject")  # optional: a feed that is mostly about one subject
@@ -201,9 +189,8 @@ def fetch_feed(source: dict, session: requests.Session, timeout: int) -> list[Ar
 
 
 def make_session() -> requests.Session:
-    s = requests.Session()
-    s.headers.update({"User-Agent": USER_AGENT, "Accept": "*/*"})
-    return s
+    from .guarded import crawler,registry
+    return crawler(registry(load_sources()).values(),set())
 
 
 def fetch_all(

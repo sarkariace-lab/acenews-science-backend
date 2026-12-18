@@ -74,7 +74,19 @@ class FirestoreStore:
         return _urls_from(self._get(_shift(day, -i)) for i in range(1, days + 1))
 
     def save(self, day: str, payload: dict) -> None:
-        self._col.document(day).set(payload)
+        from acenews import media,storage
+        for card in payload.get("facts",[]):
+            if not card.get("quality_report",{}).get("passed") or not media.valid(card.get("image")):
+                raise ValueError("unguarded story")
+            if card.get("video") and not media.valid(card["video"]):raise ValueError("unverified video")
+        ref=self._col.document(day)
+        old=ref.get()
+        if old.exists:
+            path=os.environ.get("SCIENCE_BACKUP")
+            if not path:raise ValueError("Provide SCIENCE_BACKUP for a forced overwrite")
+            storage.backup(path,[old])
+            ref.update(payload,option=self._db.write_option(last_update_time=old.update_time))
+        else:ref.create(payload)
 
     def cleanup_old_docs(self, day: str, keep_days: int = 60) -> None:
         """Delete Firestore day documents older than keep_days."""

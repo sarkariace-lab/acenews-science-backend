@@ -22,7 +22,7 @@ class Subject:
 SUBJECTS: tuple[Subject, ...] = (
     Subject("Polity", "🏛️", 3, 1,
             "Note the Article, Act or constitutional body involved. Common Prelims theme.",
-            ("indian parliament building", "supreme court india", "indian constitution book",
+            ("indian flag", "law books", "indian constitution book",
              "india flag government")),
     Subject("History", "📜", 3, 1,
             "Note the year, the person and the place. Dates and firsts are asked in exams.",

@@ -34,7 +34,7 @@ def format_preview(payload: dict) -> str:
         for i, fact in enumerate(group, start=1):
             lines.append(_wrap(f"{i}. ", fact.get("title", "")))
             lines.append(_wrap("   FACT : ", fact.get("fact", "")))
-            lines.append(_wrap("   EXAM : ", fact.get("why_it_matters", "")))
+            lines.append(_wrap("   EXAM : ", fact.get("why_it_matters") or ""))
             if fact.get("exam_tags"):
                 lines.append(f"   TAGS : {', '.join(fact['exam_tags'])}")
             lines.append(f"   FROM : {fact.get('source_name', '')}   (reader never needs this link)")

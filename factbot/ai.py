@@ -378,6 +378,10 @@ def call_gemini(
         "contents": [{"parts": [{"text": PROMPT.format(articles="\n\n".join(blocks))}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.3},
     }
+    return send_payload(payload,settings,session)
+
+
+def send_payload(payload,settings,session):
     # Google retires models often. If a model is gone (404) or out of quota (429),
     # quietly try the next one instead of failing the whole day.
     skipped: list[str] = []
@@ -399,7 +403,7 @@ def call_gemini(
             log.warning("Gemini model %s unavailable (HTTP %s), trying next", model, resp.status_code)
             continue
         if not resp.ok:  # show Google's reason (bad key, bad request...)
-            raise RuntimeError(f"Gemini HTTP {resp.status_code} on {model}: {resp.text[:300]}")
+            raise RuntimeError(f"Gemini HTTP {resp.status_code} on {model}")
         log.info("Gemini model used: %s", model)
         break
     else:

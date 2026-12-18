@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import requests
 
 from . import ai, evergreen
+from . import guarded
 from .config import Settings, load_sources
 from .ranker import Candidate, select_by_subject
 from .sources import Article, fetch_all, fetch_body, make_session
@@ -19,8 +20,8 @@ MAX_IMAGE_TRIES = 3
 
 
 def _find_image(card: dict, subject: str, image_fn, used_ids: set[int]) -> dict | None:
-    """Try the AI's query first, then the subject's own queries (a few tries, best effort)."""
-    queries = [card.get("image_query") or ""]
+    """Only category queries are eligible."""
+    queries = []
     queries += list(SUBJECT_BY_NAME[subject].image_queries)
     tried: list[str] = []
     for query in queries:
@@ -84,6 +85,7 @@ def build_payload(
             "title": card.get("title", ""),
             "fact": card.get("fact", ""),
             "why_it_matters": card.get("why_it_matters", ""),
+            **{k:card[k] for k in ("exam_relevance_score","exam_relevant","hero_eligible","key_takeaway","quality_report") if k in card},
             "subject": subject,
             "exam_tags": card.get("exam_tags", []),
             "source_name": cand.article.source,
@@ -143,15 +145,15 @@ def run(
         log.info("%s already published, nothing to do (use --force to rebuild)", day)
         return {"skipped": True}
 
-    session = session or make_session()
-    sources = load_sources()
-    articles = fetch_all(sources, session, settings.request_timeout, settings.max_age_days)
+    db,blocks,configs,sources,crawl = guarded.prepare(settings,store,day,load_sources())
+    session = session or crawl
+    articles = [a for a in fetch_all(sources, session, settings.request_timeout, settings.max_age_days) if guarded.allowed(blocks,a)]
     log.info("fetched %d fresh news articles in total", len(articles))
     seen = store.recent_urls(day, settings.dedupe_days)
 
     # Evergreen topics (Polity, History, Geography...) so every subject has stories every day.
     try:
-        topics = evergreen.fetch_evergreen(
+        topics = [] if guarded.S.blocked(blocks,"https://en.wikipedia.org/","Wikipedia") else evergreen.fetch_evergreen(
             day, quotas(settings.facts_per_subject), seen, session,
             settings.request_timeout, spares=settings.spares,
         )
@@ -161,33 +163,27 @@ def run(
     log.info("fetched %d evergreen topics", len(topics))
 
     def enrich_fn(pool: list[Candidate]) -> list[dict | None]:
-        # Evergreen items already carry their full text; only news pages are downloaded.
-        bodies = ["" if c.article.evergreen else fetch_body(c.article.link, session, settings.request_timeout)
-                  for c in pool]
-        return ai.enrich(pool, bodies, settings, session)
+        cards = guarded.enrich(pool,session,configs,settings)
+        if db:
+            rejected=[c for c,card in zip(pool,cards) if not card]
+            if rejected:
+                db.collection("rejections").document().set({"day":day,"reasons":["story_generation_or_gate"],"ids":[guarded.M.digest(c.article.link) for c in rejected]})
+        return cards
 
-    # Build image_fn closure if PEXELS_API_KEY is available
-    pexels_key = settings.pexels_api_key
-    if pexels_key:
-        from . import images as img
-
-        def image_fn(query: str, used_ids: set[int]) -> dict | None:
-            return img.fetch_image(query, pexels_key, session, used_ids, settings.request_timeout)
-    else:
-        image_fn = None
-
-    payload = build_payload(settings, day, articles + topics, seen, enrich_fn, image_fn=image_fn)
+    topics=[a for a in topics if guarded.allowed(blocks,a)]
+    payload = build_payload(settings, day, articles + topics, seen, enrich_fn)
     if payload is None:
         return None
 
+    guarded.attach(payload,db)
+    if db:
+        current=guarded.S.blocklist(db)
+        if any(guarded.S.blocked(current,c["source_url"],c["source_name"]) for c in payload["facts"]):
+            raise ValueError("blocked story")
     store.save(day, payload)
     log.info("saved %d facts in %d subjects for %s", payload["count"], len(payload["subjects"]), day)
 
-    # Clean up old docs (keep 60 days)
-    try:
-        store.cleanup_old_docs(day, keep_days=60)
-    except Exception as exc:  # noqa: BLE001
-        log.warning("cleanup_old_docs failed: %s", exc)
+    # Retention is a separate operator action after a verified database export.
 
     # Write publication state
     try:

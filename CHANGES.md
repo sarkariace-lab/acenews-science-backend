@@ -1,0 +1,9 @@
+# Nightly Science and subject stories
+
+The scheduled job now reads feeds and Wikipedia via acenews/fetch.py. It checks Firestore takedowns and source modes, extracts atomic facts in batches through the existing Gemini transport, and writes from those facts alone. Failed cards are omitted. If too few pass, the last published day remains visible. The production job no longer calls the old extractive fallback or static exam hints. The older preview helpers in factbot/ai.py are retained for backwards-compatible offline tests only. No fallback-only card can pass the Firestore writer.
+
+The policy modules in acenews/ are shared snapshots from the news backend. Use ACENEWS_POLICY as a JSON object to override thresholds, regex lists, category queries and sources by exact name. Each source supports blocked, fetch_mode (full_text, rss_summary or disabled), base_url and url. Set CONTACT_EMAIL to the monitored AceNews address. The workflow uses the existing public support inbox when the variable is absent. Keep FIREBASE_SERVICE_ACCOUNT, GEMINI_API_KEY and optional PEXELS_API_KEY in server secrets. Missing media credentials give an original category card, missing model access prevents publication.
+
+Filtered images and videos have creator and Pexels links. The shared _media_usage ledger limits reuse. Preserve visible clickable credits in the client per https://help.pexels.com/hc/en-us/articles/900005852323-How-do-I-get-unlimited-requests. The existing app can independently request videos and images. Those requests are outside the publisher.
+
+Run python -m pytest -q, then python main.py --preview with credentials for a no-write preview. Existing days require SCIENCE_BACKUP set to a secure durable export path for a forced overwrite. Automatic age-based deletion is disabled. Use the news repository takedown CLI to block a source or link across both feeds. Review output manually before monetisation.

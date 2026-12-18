@@ -90,3 +90,7 @@ def test_daily_run_is_guarded(monkeypatch):
     assert payload["facts"][0]["image"]["source"]=="generated"
     assert payload["facts"][0]["image"]["video_url"] is None
     assert payload["facts"][0]["quality_report"]["passed"]
+
+def test_takedown_applies_across_source_sections():
+    key=G.S.keys("https://example.org/a","The Hindu")[1]
+    assert G.S.blocked({key},"https://example.org/b","The Hindu Science")

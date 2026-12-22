@@ -16,6 +16,14 @@ on:
         type: string
         required: false
         default: ""
+      dry_run:
+        description: "Dry run: build and log, do not write to Firestore"
+        type: boolean
+        default: false
+      gate_samples:
+        description: "Also log one refused phrase per story-gate reason (diagnosis)"
+        type: boolean
+        default: false
 
 # Never run two builds at the same time (the 00:00 run and a manual run could clash).
 concurrency:
@@ -55,10 +63,15 @@ jobs:
           # Manual-run inputs go through env vars, never straight into the shell command.
           INPUT_FORCE: ${{ github.event.inputs.force }}
           INPUT_DATE: ${{ github.event.inputs.date }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          STORY_GATE_SAMPLES: ${{ github.event.inputs.gate_samples == 'true' && '1' || '' }}
         run: |
           ARGS=()
           if [ "$INPUT_FORCE" = "true" ]; then
             ARGS+=(--force)
+          fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
           fi
           if [ -n "$INPUT_DATE" ]; then
             if ! [[ "$INPUT_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then

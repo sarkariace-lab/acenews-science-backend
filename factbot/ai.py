@@ -398,7 +398,7 @@ def send_payload(payload,settings,session):
             skipped.append(f"{model}=timeout")
             log.warning("Gemini model %s timed out after %ss, trying next", model, GEMINI_TIMEOUT)
             continue
-        if resp.status_code in (404, 429):
+        if resp.status_code in (404, 429, 500, 502, 503, 504):
             skipped.append(f"{model}=HTTP {resp.status_code}")
             log.warning("Gemini model %s unavailable (HTTP %s), trying next", model, resp.status_code)
             continue

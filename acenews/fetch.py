@@ -49,6 +49,13 @@ def page_text(html):
     return "\n".join(p.get_text(" ", strip=True) for p in root.select("p"))
 
 
+# Wikimedia's REST API is meant for programs that send a descriptive User-Agent (we do, with a
+# contact address, and keep the per-host delay). Wikipedia's robots.txt disallows /api/ to keep
+# crawlers off it, so robots.txt is not applied to it; everything else still obeys robots.txt.
+ROBOTS_EXEMPT = ("https://en.wikipedia.org/api/rest_v1/page/summary/",
+                 "https://en.wikipedia.org/api/rest_v1/feed/onthisday/")
+
+
 def wait_seconds(value):
     try:
         return max(0, int(value))
@@ -116,7 +123,7 @@ class Crawler:
                 rules.parse(resp.text.splitlines() if resp.status_code == 200 else [])
                 self.robots[origin] = rules
             rules = self.robots[origin]
-            if not rules.can_fetch(self.agent, url):
+            if not url.startswith(ROBOTS_EXEMPT) and not rules.can_fetch(self.agent, url):
                 raise ValueError("robots_denied")
             key = hashlib.sha256(url.encode()).hexdigest()
             if key in self.cache:

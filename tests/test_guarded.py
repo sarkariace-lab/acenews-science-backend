@@ -94,3 +94,69 @@ def test_daily_run_is_guarded(monkeypatch):
 def test_takedown_applies_across_source_sections():
     key=G.S.keys("https://example.org/a","The Hindu")[1]
     assert G.S.blocked({key},"https://example.org/b","The Hindu Science")
+
+
+def test_fact_phrases_may_keep_the_sources_numbers():
+    """Facts keep exact numbers from the source; only the card text is checked for copying."""
+    pool = [Obj(category="Science", article=Obj(title="Polar data review published"))]
+    raw = ["Arctic sea ice covered 27.3 million square kilometers in March, the satellite survey "
+           "by the National Snow Centre found during the annual review of polar data."]
+    f = dict(who=["National Snow Centre"], what=["Arctic sea ice extent measured"], when=["March"],
+             where=["Arctic"], numbers=["27.3 million square kilometers"], named_entities=[])
+    ask = Mock(side_effect=[
+        {0: dict(facts=f)},
+        {0: dict(title="Satellite survey maps the extent of Arctic ice",
+                 fact="In March, Arctic ice spread over 27.3 million sq km, the National Snow Centre found.",
+                 why_it_matters="")},
+    ])
+    cards = G.rewrite(pool, raw, ask)
+    assert cards[0] and cards[0]["fact"].startswith("In March")
+
+
+def test_article_text_falls_back_to_the_rss_summary():
+    from collections import Counter
+    summary = "The ministry approved a new research station near the Antarctic coast for long term climate study."
+    article = Obj(evergreen=False, source="Paper", link="https://paper.example/a", summary=summary)
+    configs = {"Paper": {"fetch_mode": "full_text"}}
+    page = "<html><article>" + "<p>The ministry approved a polar research station near the coast. " \
+           "It will study ice, winds and ocean heat over ten years with new instruments.</p>" * 3 + "</article></html>"
+
+    failures = Counter()
+    blocked = Obj(get=Mock(side_effect=ValueError("restricted")))
+    assert G.article_text(article, blocked, configs, failures) == summary
+    assert sum(failures.values()) == 1
+    thin = Obj(get=Mock(return_value=Obj(text="<html><p>Short note.</p></html>")))
+    assert G.article_text(article, thin, configs, failures) == summary
+    full = Obj(get=Mock(return_value=Obj(text=page)))
+    assert "ocean heat" in G.article_text(article, full, configs, failures)
+    assert G.article_text(article, full, {"Paper": {"fetch_mode": "rss_summary"}}, failures) == summary
+
+
+def test_wikimedia_api_is_not_held_to_robots_txt(monkeypatch):
+    import pytest
+    from acenews import fetch as F
+    monkeypatch.setenv("CONTACT_EMAIL", "bot@example.com")
+    monkeypatch.setattr(F.C, "DELAY", 0)
+    robots = "User-agent: *\nDisallow: /w/\nDisallow: /api/\n"
+
+    def raw(self, url, delay):
+        text = robots if url.endswith("/robots.txt") else "{}"
+        return Obj(status_code=200, text=text, is_redirect=False, encoding="utf-8")
+
+    monkeypatch.setattr(F.Crawler, "raw", raw)
+    crawl = F.Crawler({"en.wikipedia.org"})
+    assert crawl.get("https://en.wikipedia.org/api/rest_v1/page/summary/Lok_Sabha").text == "{}"
+    assert crawl.get("https://en.wikipedia.org/api/rest_v1/feed/onthisday/events/12/23").text == "{}"
+    with pytest.raises(ValueError, match="robots_denied"):
+        crawl.get("https://en.wikipedia.org/w/index.php?title=Lok_Sabha")
+
+
+def test_a_busy_gemini_model_falls_back_to_the_next():
+    from factbot import ai
+    busy = Obj(status_code=503, ok=False)
+    good = Obj(status_code=200, ok=True,
+               json=lambda: {"candidates": [{"content": {"parts": [{"text": '[{"id": 0}]'}]}}]})
+    session = Obj(post=Mock(side_effect=[busy, good]))
+    settings = Obj(gemini_model="model-a", gemini_api_key="test")
+    assert ai.send_payload({}, settings, session) == [{"id": 0}]
+    assert session.post.call_count == 2

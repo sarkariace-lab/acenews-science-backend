@@ -1,11 +1,51 @@
 """Generate story cards exclusively from validated, atomic fact records."""
 
-import json, os
+import json, logging, os, re
+from collections import Counter
 from urllib.parse import urlsplit
 from acenews import editor as E, config as C, media as M, storage as S
 from acenews.fetch import Crawler, clean, page_text
 from . import ai
 import requests
+
+log = logging.getLogger(__name__)
+# Diagnostic runs only (STORY_GATE_SAMPLES=1): also log one refused phrase per reason.
+SAMPLES = os.getenv("STORY_GATE_SAMPLES") == "1"
+
+
+def facts_problem(x, source):
+    """Why extracted facts were refused (the same checks as E.facts_ok and the number check)."""
+    f = x.get("facts") if isinstance(x, dict) else None
+    if not isinstance(f, dict):
+        return "facts_missing", None
+    if set(f) != set(E.FIELDS):
+        return "facts_fields", ",".join(sorted(map(str, f)))
+    for v in f.values():
+        if not isinstance(v, list) or len(v) > 20:
+            return "facts_fields", None
+        for p in v:
+            if not isinstance(p, str):
+                return "phrase_not_text", repr(p)
+            if not E.safe(p):
+                return "phrase_unsafe", p
+            if not 1 <= len(E.words(p)) <= 12:
+                return "phrase_length", p
+            if re.search(r"[.!?]$", p):
+                return "phrase_full_stop", p
+    if not E.facts_ok(f):
+        return "too_few_facts", None
+    for s in E.strings(f):
+        if not E.numbers(s) <= E.numbers(source):
+            return "number_not_in_source", s
+    return "unknown", None
+
+
+def report(reasons, samples, total):
+    passed = reasons.pop("passed", 0)
+    log.info("story gate: %d of %d articles passed; refused: %s", passed, total,
+             ", ".join(f"{k}={n}" for k, n in reasons.most_common()) or "none")
+    for reason, text in samples.items():
+        log.info("story gate sample %s: %s", reason, text)
 
 
 def registry(sources):
@@ -68,22 +108,27 @@ def generate(settings, session, prompt, records):
         TypeError,
         IndexError,
         requests.RequestException,
-    ):
+    ) as e:
+        log.warning("Gemini reply unusable: %s %s", type(e).__name__, str(e)[:120])
         return {}
 
 
 def rewrite(pool, bodies, ask):
     cards = [None] * len(pool)
     prior = []
+    reasons, samples = Counter(), {}
     for offset in range(0, len(pool), ai.GEMINI_BATCH):
         indices = range(offset, min(offset + ai.GEMINI_BATCH, len(pool)))
-        raw = {
-            i: bodies[i]
-            for i in indices
-            if bodies[i]
-            and len(set(E.words(clean(bodies[i])))) >= C.MIN_WORDS
-            and not C.WALL.search(bodies[i])
-        }
+        raw = {}
+        for i in indices:
+            if not bodies[i]:
+                reasons["no_text"] += 1
+            elif len(set(E.words(clean(bodies[i])))) < C.MIN_WORDS:
+                reasons["thin_text"] += 1
+            elif C.WALL.search(bodies[i]):
+                reasons["paywall"] += 1
+            else:
+                raw[i] = bodies[i]
         if not raw:
             continue
         extracted = ask(
@@ -92,16 +137,23 @@ def rewrite(pool, bodies, ask):
             [dict(id=i, evidence=clean(text)[:5000]) for i, text in raw.items()],
         )
         guards = {i: E.Guard(pool[i].article.title, text) for i, text in raw.items()}
+        # Fact phrases keep exact names and numbers from the source (the prompt asks for that),
+        # so they are not checked for copied wording; the published title and brief are.
         facts = {
             i: x["facts"]
             for i, x in extracted.items()
             if i in raw
             and E.facts_ok(x.get("facts"))
-            and all(
-                guards[i].ok(t) and E.numbers(t) <= E.numbers(raw[i])
-                for t in E.strings(x["facts"])
-            )
+            and all(E.numbers(t) <= E.numbers(raw[i]) for t in E.strings(x["facts"]))
         }
+        for i in raw:
+            if i in facts:
+                continue
+            reason, text = ("extract_missing", None) if i not in extracted else facts_problem(extracted[i], raw[i])
+            reasons[reason] += 1
+            if SAMPLES and text and reason not in samples:
+                samples[reason] = text[:160]
+        last = {}
         for attempt in range(C.ATTEMPTS):
             todo = [dict(id=i, facts=f) for i, f in facts.items() if cards[i] is None]
             if not todo:
@@ -116,8 +168,12 @@ def rewrite(pool, bodies, ask):
                 f = facts[i]
                 d = result.get(i, {})
                 g = guards[i]
+                if not d:
+                    last[i] = ("write_missing", None)
+                    continue
                 title = d.get("title")
                 if not E.headline(title, g, min(60, C.CARD)):
+                    last[i] = ("title", title)
                     if attempt < C.ATTEMPTS - 1:
                         continue
                     title = E.template(f, g, min(60, C.CARD))
@@ -131,8 +187,17 @@ def rewrite(pool, bodies, ask):
                     and E.grounded(brief, f)
                     and g.ok(brief)
                 ):
+                    last[i] = (
+                        ("title", None) if not title
+                        else ("brief_form", brief) if not E.brief_ok(brief)
+                        else ("brief_length", brief) if not 45 <= len(brief) <= 150
+                        else ("title_not_from_facts", title) if not E.grounded(title, f)
+                        else ("brief_not_from_facts", brief) if not E.grounded(brief, f)
+                        else ("brief_copied", brief)
+                    )
                     continue
                 if E.duplicate(title, f, prior):
+                    last[i] = ("duplicate", title)
                     continue
                 score, _ = E.score(
                     pool[i].article.title + " " + " ".join(E.strings(f)),
@@ -163,24 +228,40 @@ def rewrite(pool, bodies, ask):
                         "reasons": [],
                     },
                 )
+        for i in facts:
+            if cards[i] is None:
+                reason, text = last.get(i, ("write_missing", None))
+                reasons[reason] += 1
+                if SAMPLES and text and reason not in samples:
+                    samples[reason] = str(text)[:160]
+            else:
+                reasons["passed"] += 1
+    report(reasons, samples, len(pool))
     return cards
+
+
+def article_text(a, crawl, configs, failures):
+    """The article's page text; the publisher's own RSS summary when the page cannot be used
+    (paywall, blocked or down) or says less than the summary."""
+    if a.evergreen or configs[a.source]["fetch_mode"] == "rss_summary":
+        return a.summary
+    try:
+        text = page_text(crawl.get(a.link).text)
+    except (ValueError, requests.RequestException) as e:
+        failures[f"{a.source}: {type(e).__name__} {str(e)[:40]}"] += 1
+        return a.summary
+    if len(set(E.words(clean(text)))) < len(set(E.words(clean(a.summary or "")))):
+        return a.summary
+    return text
 
 
 def enrich(pool, crawl, configs, settings):
     if not settings.gemini_api_key:
         return [None] * len(pool)
-    bodies = []
-    for candidate in pool:
-        a = candidate.article
-        text = ""
-        if a.evergreen or configs[a.source]["fetch_mode"] == "rss_summary":
-            text = a.summary
-        else:
-            try:
-                text = page_text(crawl.get(a.link).text)
-            except (ValueError, requests.RequestException):
-                pass
-        bodies.append(text)
+    failures = Counter()
+    bodies = [article_text(c.article, crawl, configs, failures) for c in pool]
+    if failures:
+        log.info("page text not used, RSS summary instead: %s", ", ".join(f"{k} x{n}" for k, n in failures.most_common(8)))
     with requests.Session() as transport:
         return rewrite(
             pool,

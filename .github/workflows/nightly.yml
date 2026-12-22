@@ -36,7 +36,7 @@ permissions:
 jobs:
   publish-science-facts:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 50   # more candidates, and waits when Gemini is busy
     steps:
       - name: Check out code
         uses: actions/checkout@v4

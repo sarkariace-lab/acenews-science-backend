@@ -227,6 +227,9 @@ def _gemini_ok():
 
 
 class GeminiModelFallbackTests(unittest.TestCase):
+    def setUp(self):
+        ai._working = None  # a model that answered in an earlier test is asked first otherwise
+
     def _pool(self):
         return select_top([art("ISRO PSLV satellite launch", "a", "ISRO launched a satellite today.")], 1, set(), 1.0, NOW)
 

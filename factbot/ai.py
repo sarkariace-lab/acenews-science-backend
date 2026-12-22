@@ -37,8 +37,15 @@ TITLE_MAX, FACT_MAX, WHY_MAX = 60, 150, 90
 TITLE_MIN, FACT_MIN = 3, 30
 
 
+_working: str | None = None  # the model that answered last; asked first next time
+
+
 def _model_chain(settings: Settings) -> list[str]:
-    return [settings.gemini_model] + [m for m in MODEL_FALLBACKS if m != settings.gemini_model]
+    chain = [settings.gemini_model] + [m for m in MODEL_FALLBACKS if m != settings.gemini_model]
+    if _working in chain:
+        chain.remove(_working)
+        chain.insert(0, _working)
+    return chain
 
 
 PROMPT = """You are an editor creating daily fact story cards for Indian \
@@ -382,6 +389,7 @@ def call_gemini(
 
 
 def send_payload(payload,settings,session):
+    global _working
     # Google retires models often. If a model is gone (404) or out of quota (429),
     # quietly try the next one instead of failing the whole day.
     skipped: list[str] = []
@@ -405,6 +413,7 @@ def send_payload(payload,settings,session):
         if not resp.ok:  # show Google's reason (bad key, bad request...)
             raise RuntimeError(f"Gemini HTTP {resp.status_code} on {model}")
         log.info("Gemini model used: %s", model)
+        _working = model
         break
     else:
         raise RuntimeError("No Gemini model worked: " + ", ".join(skipped))

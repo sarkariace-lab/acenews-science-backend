@@ -160,3 +160,43 @@ def test_a_busy_gemini_model_falls_back_to_the_next():
     settings = Obj(gemini_model="model-a", gemini_api_key="test")
     assert ai.send_payload({}, settings, session) == [{"id": 0}]
     assert session.post.call_count == 2
+
+
+def test_generate_asks_for_a_schema_and_waits_when_gemini_is_busy(monkeypatch):
+    from factbot import ai
+    monkeypatch.setattr(G, "BUSY_WAITS", (0, 0))
+    sent = []
+
+    def send(payload, settings, session):
+        sent.append(payload)
+        if len(sent) < 3:
+            raise RuntimeError("No Gemini model worked: a=HTTP 503")
+        return [{"id": 0, "title": "x"}, {"id": "1"}]
+
+    monkeypatch.setattr(ai, "send_payload", send)
+    out = G.generate(Obj(), None, "prompt", [{"id": 0}], G.CARD_SCHEMA)
+    assert out == {0: {"id": 0, "title": "x"}}
+    assert len(sent) == 3
+    assert sent[0]["generationConfig"]["responseSchema"] == {"type": "ARRAY", "items": G.CARD_SCHEMA}
+
+    sent.clear()
+    monkeypatch.setattr(ai, "send_payload", Mock(side_effect=RuntimeError("Gemini HTTP 400 on a")))
+    assert G.generate(Obj(), None, "prompt", [{"id": 0}]) == {}  # a bad request is not retried
+
+
+def test_flat_extraction_replies_are_accepted():
+    f = dict(who=["Island Centre"], what=["lower pollution", "reef survey"], when=["May"],
+             where=["western coast"], numbers=[], named_entities=[])
+    assert G.facts_of({"id": 0, **f}) == f
+    assert G.facts_of({"id": 0, "facts": f}) == f
+    assert G.facts_of({"id": 0, "who": []}) is None
+
+
+def test_the_model_that_answered_is_asked_first(monkeypatch):
+    from factbot import ai
+    settings = Obj(gemini_model="model-a")
+    monkeypatch.setattr(ai, "_working", None)
+    assert ai._model_chain(settings)[0] == "model-a"
+    monkeypatch.setattr(ai, "_working", ai.MODEL_FALLBACKS[1])
+    chain = ai._model_chain(settings)
+    assert chain[0] == ai.MODEL_FALLBACKS[1] and "model-a" in chain and len(chain) == len(set(chain))

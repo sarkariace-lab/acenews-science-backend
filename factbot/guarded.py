@@ -1,6 +1,6 @@
 """Generate story cards exclusively from validated, atomic fact records."""
 
-import json, logging, os, re
+import json, logging, os, re, time
 from collections import Counter
 from urllib.parse import urlsplit
 from acenews import editor as E, config as C, media as M, storage as S
@@ -17,7 +17,7 @@ def facts_problem(x, source):
     """Why extracted facts were refused (the same checks as E.facts_ok and the number check)."""
     f = x.get("facts") if isinstance(x, dict) else None
     if not isinstance(f, dict):
-        return "facts_missing", None
+        return "facts_missing", ",".join(sorted(map(str, x))) if isinstance(x, dict) else type(x).__name__
     if set(f) != set(E.FIELDS):
         return "facts_fields", ",".join(sorted(map(str, f)))
     for v in f.values():
@@ -76,7 +76,26 @@ def crawler(sources, blocks):
     return Crawler(hosts, blocked)
 
 
-def generate(settings, session, prompt, records):
+STR = {"type": "STRING"}
+INT = {"type": "INTEGER"}
+# Gemini must answer in these shapes (responseSchema); free-form JSON came back without "facts".
+EXTRACT_SCHEMA = E.schema({"id": INT, "facts": E.FACT_SCHEMA})
+CARD_SCHEMA = E.schema({"id": INT, "title": STR, "fact": STR, "why_it_matters": STR})
+BUSY_WAITS = (30, 60)  # seconds to wait before asking again when every Gemini model is busy
+
+
+def facts_of(x):
+    """The facts object of an extracted item; a flat item with the fact fields is accepted too."""
+    if not isinstance(x, dict):
+        return None
+    if "facts" in x:
+        return x["facts"]
+    if set(E.FIELDS) <= set(x):
+        return {k: x[k] for k in E.FIELDS}
+    return None
+
+
+def generate(settings, session, prompt, records, schema=None):
     payload = {
         "contents": [
             {
@@ -94,8 +113,18 @@ def generate(settings, session, prompt, records):
             "temperature": 0.2,
         },
     }
+    if schema:
+        payload["generationConfig"]["responseSchema"] = {"type": "ARRAY", "items": schema}
     try:
-        result = ai.send_payload(payload, settings, session)
+        for wait in (*BUSY_WAITS, None):
+            try:
+                result = ai.send_payload(payload, settings, session)
+                break
+            except RuntimeError as e:
+                if wait is None or not str(e).startswith("No Gemini model worked"):
+                    raise
+                log.info("every Gemini model is busy, asking again in %ss", wait)
+                time.sleep(wait)
         return {
             x["id"]: x
             for x in result
@@ -135,7 +164,9 @@ def rewrite(pool, bodies, ask):
             E.EXTRACT
             + " Supply each id and facts object with arrays who, what, where, when, numbers, named_entities.",
             [dict(id=i, evidence=clean(text)[:5000]) for i, text in raw.items()],
+            schema=EXTRACT_SCHEMA,
         )
+        extracted = {i: {**x, "facts": facts_of(x)} for i, x in extracted.items() if isinstance(x, dict)}
         guards = {i: E.Guard(pool[i].article.title, text) for i, text in raw.items()}
         # Fact phrases keep exact names and numbers from the source (the prompt asks for that),
         # so they are not checked for copied wording; the published title and brief are.
@@ -160,8 +191,11 @@ def rewrite(pool, bodies, ask):
                 break
             result = ask(
                 "Use ONLY these facts. For each id write an original complete English title of 3 or more words up to 60 characters, fact of one complete sentence 45 to 150 characters and why_it_matters up to 90 characters using a distinct concrete fact or empty. No quotes, generic advice, or outside information."
+                " Write in your own words: never repeat four or more words in a row from the facts, except names and numbers."
+                " Put at least one name or term from the facts in the title."
                 + E.RETRY * attempt,
                 todo,
+                schema=CARD_SCHEMA,
             )
             for item in todo:
                 i = item["id"]
@@ -177,6 +211,8 @@ def rewrite(pool, bodies, ask):
                     if attempt < C.ATTEMPTS - 1:
                         continue
                     title = E.template(f, g, min(60, C.CARD))
+                    if title and not title[0].isupper():
+                        title = ""  # e.g. "applicants — recruiting officers": not a headline
                 brief = d.get("fact")
                 why = d.get("why_it_matters")
                 if not (
@@ -266,7 +302,7 @@ def enrich(pool, crawl, configs, settings):
         return rewrite(
             pool,
             bodies,
-            lambda prompt, records: generate(settings, transport, prompt, records),
+            lambda prompt, records, schema=None: generate(settings, transport, prompt, records, schema),
         )
 
 

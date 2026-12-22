@@ -21,7 +21,7 @@ SOURCE_FILES = ("sources.json", "sources_subjects.json")
 class Settings:
     facts_per_subject: int = 0      # 0 = use each subject's own quota from subjects.py
     min_facts: int = 12             # below this the run is treated as a failure
-    spares: int = 2                 # extra candidates per subject (AI skips / quality check drops some)
+    spares: int = 4                 # extra candidates per subject (AI skips / quality check drops about half)
     max_age_days: int = 3           # ignore news older than this
     dedupe_days: int = 30           # do not repeat a source URL used in the last N days
     min_score: float = 1.5          # ignore news that scores below this

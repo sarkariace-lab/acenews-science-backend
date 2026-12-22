@@ -211,6 +211,8 @@ def rewrite(pool, bodies, ask):
                     if attempt < C.ATTEMPTS - 1:
                         continue
                     title = E.template(f, g, min(60, C.CARD))
+                    if title and not title[0].isupper():
+                        title = ""  # e.g. "applicants — recruiting officers": not a headline
                 brief = d.get("fact")
                 why = d.get("why_it_matters")
                 if not (

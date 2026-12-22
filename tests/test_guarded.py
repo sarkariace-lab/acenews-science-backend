@@ -200,3 +200,17 @@ def test_the_model_that_answered_is_asked_first(monkeypatch):
     monkeypatch.setattr(ai, "_working", ai.MODEL_FALLBACKS[1])
     chain = ai._model_chain(settings)
     assert chain[0] == ai.MODEL_FALLBACKS[1] and "model-a" in chain and len(chain) == len(set(chain))
+
+
+def test_a_built_title_must_start_with_a_name():
+    pool = [Obj(category="Polity", article=Obj(title="Commission notice published"))]
+    raw = ["Many applicants sought posts as recruiting officers in the services in 2023 through a long "
+           "written examination held by the national commission across several cities."]
+    f = dict(who=["applicants"], what=["recruiting officers for services"], when=["2023"],
+             where=[], numbers=["2023"], named_entities=[])
+    bad = {0: dict(title="x", fact="In 2023 many applicants competed for officer posts in the services.",
+                   why_it_matters="")}
+    ask = Mock(side_effect=[{0: dict(facts=f)}, bad, bad, bad])
+    assert G.rewrite(pool, raw, ask) == [None]
+    from acenews import editor as E  # without the check this built title would be published
+    assert E.template(f, E.Guard(pool[0].article.title, raw[0]), 60).startswith("applicants")

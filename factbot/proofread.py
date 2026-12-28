@@ -48,6 +48,7 @@ why_it_matters: one more concrete fact from the source, at most {SIZES['why_it_m
 general remark such as 'policies are evolving'.
 Say nothing that the source does not say, and be as careful as the source. Never name patients, victims, suspects
 or children. Build your own sentence: not seven words in a row as in the source, and another title than the source.
+Write plain English with short, common words; many readers learn English as their second language.
 No quotation marks. A story that is right, clear and complete stays word for word as it is.
 Answer with: id; subject: the full name of what the story is about, as the source writes it, for example
 'Tobacco Board (Amendment) Bill, 2026' or 'Thar Desert'; evidence: the words of the source that prove the fact,
@@ -62,6 +63,8 @@ NOTHING = {"", "none", "nothing", "no", "n a", "na", "no problem", "no problems"
 _WORDS = {w: n for n, w in enumerate(
     "two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
     "seventeen eighteen nineteen twenty".split(), 2)}            # "one" is mostly no number
+_PARTS = {"half": "50", "third": "33", "two-thirds": "67", "quarter": "25", "three-quarters": "75",
+          "three-fourths": "75", "fifth": "20", "tenth": "10"}
 _TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
 _WORDS.update(_TENS)
 _WORDS.update({f"{t}-{w}": n + m for t, n in _TENS.items()
@@ -75,6 +78,12 @@ def figures(text: str) -> set[str]:
     """The numbers of a text, however they are written: 6%, six per cent; 2,600, 2600; three-fourths."""
     text = _NUMBER_WORD.sub(lambda m: str(_WORDS[m.group(0).lower()]), text)
     return {n.replace(",", "").rstrip("%") for n in re.findall(r"\d+(?:[.,]\d+)*%?", text)}
+
+
+def shares(text: str) -> set[str]:
+    """'Over half' may become 'over 50 per cent'."""
+    text = text.casefold().replace("two thirds", "two-thirds")
+    return {n for part, n in _PARTS.items() if re.search(rf"\b{part}s?\b", text)}
 
 
 def day_of(published) -> date | None:
@@ -99,10 +108,15 @@ def _without_dates(text: str, day: date | None) -> str:
 
 
 def strange_names(text: str, source: str) -> list[str]:
-    """Names in the middle of a sentence that the source does not have. 'Indian' covers 'India'."""
-    known = {w.casefold()[:4] for w in E.words(source)} | {m[:4] for m in MONTHS} | {"indi"}
-    names = re.findall(r"(?<![.!?] )(?<!^)\b[A-Z][a-z]{3,}", text)
-    return [n for n in names if n.casefold()[:4] not in known]
+    """Names in the middle of a sentence that the source does not have. 'Indian' covers 'India', and
+    'CII' covers 'Confederation of Indian Industry'."""
+    words = {w.casefold() for w in E.words(source)}
+    known = {w[:4] for w in words} | {m[:4] for m in MONTHS} | {"indi"}
+    for name in re.findall(r"\b[A-Z][a-z]+(?:(?: (?:of|for|and|the|on))* [A-Z][a-z]+)+", text):
+        parts = re.findall(r"[A-Z][a-z]+", name)
+        if "".join(p[0] for p in parts).casefold() in words:
+            known |= {p.casefold()[:4] for p in parts}
+    return [n for n in re.findall(r"(?<![.!?] )(?<!^)\b[A-Z][a-z]{3,}", text) if n.casefold()[:4] not in known]
 
 
 def quoted(evidence: str, source: str) -> bool:
@@ -132,7 +146,7 @@ def refusal(answer: dict, source: str, guard: StoryGuard, day: date | None) -> s
             return f"{name}: {len(text)} characters, at most {SIZES[name]} are allowed"
         if not E.safe(text):
             return f"{name}: has quotation marks, dots or advice"
-        if odd := figures(_without_dates(text, day)) - figures(source):
+        if odd := figures(_without_dates(text, day)) - figures(source) - shares(source):
             return f"{name}: the source does not have the number {', '.join(sorted(odd))}"
         if same := guard.copied(text):
             return f"{name}: say it in other words, the source has the same: {same}"
@@ -153,7 +167,7 @@ def takeaway(answer: dict, source: str, guard: StoryGuard, day: date | None) -> 
     """The second fact of the story. Without a good one there is none."""
     why = answer["why_it_matters"]
     if why and (len(why) > SIZES["why_it_matters"] or not E.safe(why) or guard.copied(why)
-                or figures(_without_dates(why, day)) - figures(source) or strange_names(why, source)
+                or figures(_without_dates(why, day)) - figures(source) - shares(source) or strange_names(why, source)
                 or E.repeats(why, [answer["fact"]])):
         log.info("second fact left out: %s", why)
         return None

@@ -151,7 +151,8 @@ def generate(settings, session, prompt, records, schema=None, parts=(), careful=
 def guard(article, text):
     """What a story must not repeat. The headline of a newspaper is its own work. The title of a Wikipedia
     article is only the name of its subject, and without that name nobody understands the story."""
-    return StoryGuard("untitled" if getattr(article, "evergreen", False) else article.title, text)
+    free = getattr(article, "evergreen", False)
+    return StoryGuard("untitled" if free else article.title, text, free)
 
 
 def rewrite(pool, bodies, ask):
@@ -303,6 +304,11 @@ def article_text(a, crawl, configs, failures):
     return text
 
 
+def with_headline(article, text):
+    """A short summary often goes on where the headline ends: 'The Bill ...' - which one?"""
+    return f"{article.title.strip().rstrip('.')}. {text}" if text and text.strip() else text
+
+
 def source_of(article, body):
     """What the proofreader needs to know about the source of a story."""
     return {"text": body, "guard": guard(article, body or ""), "published": article.published}
@@ -323,7 +329,7 @@ def enrich(pool, crawl, configs, settings):
     if not settings.gemini_api_key:
         return [None] * len(pool)
     failures = Counter()
-    bodies = [article_text(c.article, crawl, configs, failures) for c in pool]
+    bodies = [with_headline(c.article, article_text(c.article, crawl, configs, failures)) for c in pool]
     if failures:
         log.info("page text not used, RSS summary instead: %s", ", ".join(f"{k} x{n}" for k, n in failures.most_common(8)))
     with requests.Session() as transport:

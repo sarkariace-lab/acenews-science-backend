@@ -101,6 +101,7 @@ def test_numbers_are_compared_and_not_their_spelling():
     assert P.figures("6%, 2,600 crore and 80-90") == P.figures("six per cent of 2600, 80 to 90") == {"6", "2600", "80", "90"}
     assert P.figures("one of the seventeen") == {"17"}
     assert P.figures("sixty-eight per cent, twenty and seventy-five") == {"68", "20", "75"}
+    assert P.shares("over half of them, two-thirds") >= {"50", "67"} and not P.shares("a halfway house")
     assert P.figures("three out of four") == P.figures("nearly three-fourths")
     day = date(2026, 12, 28)
     assert not P.figures(P._without_dates("on 27 December 2026, or December 25, or in 2027", day))
@@ -122,6 +123,8 @@ def test_names_that_the_source_does_not_have():
     text = "The Chinese agency will send a probe to Jupiter."
     assert P.strange_names("China wants to reach Jupiter, the agency of Beijing says.", text) == ["Beijing"]
     assert P.strange_names("The agency of China plans it for March. Later, India may join.", text) == []
+    assert P.strange_names("Rates should fall, the Confederation of Indian Industry says.", "CII wants lower rates.") == []
+    assert P.strange_names("Rates should fall, the Chamber of Indian Trade says.", "CII wants lower rates.") == ["Chamber", "Trade"]
 
 
 def test_the_name_of_a_wikipedia_subject_may_be_said():
@@ -149,6 +152,15 @@ def test_own_words():
     assert guard.copied("Ministers promised them cheaper seeds before harvest, traders asked for lower taxes on stored grain, "
                         "farmers met ministers and faster trucks.")
     assert guard.copied("The story is called Rain in Rampur.") == "rain in rampur"
+    assert StoryGuard("x", text, free=True).ok("The liver is a major metabolic organ, exclusively found in animals.")
+    assert not StoryGuard("x", text, free=True).ok("The liver is a major metabolic organ exclusively found in vertebrates. "
+                                                   "Ministers met farmers and promised them cheaper seeds before the harvest.")
+
+
+def test_the_headline_belongs_to_the_text():
+    article = Obj(title="Rampur Bill reaches the house.")
+    assert G.with_headline(article, "The Bill has seven parts.") == "Rampur Bill reaches the house. The Bill has seven parts."
+    assert G.with_headline(article, " ") == " " and G.with_headline(article, None) is None
 
 
 def test_the_better_models_read_first(monkeypatch):

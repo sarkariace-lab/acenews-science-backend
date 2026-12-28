@@ -50,7 +50,7 @@ class Clip:
     words: str             # what the site says about it
     page: str
     author: str
-    url: str               # the file that the phone plays
+    url: str               # the file that the phone plays today
     poster: str = ""       # its first picture
     author_url: str = ""
     seconds: int = 0
@@ -58,6 +58,7 @@ class Clip:
     height: int = 0
     license: str = ""
     license_url: str = ""
+    sharp: str = ""        # a better file for later versions of the app
 
 
 # ---- How the app chooses. Every line has to agree with VideoRepository.kt -------------------------
@@ -70,16 +71,17 @@ def app_index(story_id: str, count: int) -> int:
     return (h & 0x7FFFFFFF) % count
 
 
-def leading_id(base: str, *wanted: tuple[int, int]) -> str:
+def leading_id(base: str, *wanted: tuple[int, int], old: str | None = None) -> str:
     """The story ID, with a number behind it if needed, that leads the app to these places.
-    wanted: (place, number of clips), for Pexels and for Pixabay. If no ID leads to both, Pexels counts."""
+    wanted: (place, number of clips), for Pexels and for Pixabay. If no ID leads to both, Pexels counts.
+    old: an ID that phones already know with another clip. They keep the clip of an ID for good."""
     for n in range(20000):
         story_id = f"{base}-{n}" if n else base
-        if all(app_index(story_id, count) == place for place, count in wanted):
+        if story_id != old and all(app_index(story_id, count) == place for place, count in wanted):
             return story_id
     if len(wanted) == 1:
         raise ValueError("no such ID")
-    return leading_id(base, wanted[0])
+    return leading_id(base, wanted[0], old=old)
 
 
 def together(place: int, count: int, others: list[int], other_count: int) -> int | None:
@@ -105,12 +107,15 @@ def pexels_clips(data: dict) -> list[Clip]:
         file = next((f for f in hd if f.get("height") in (720, 1280)), None) or next(iter(hd or files), None)
         if not file:
             continue
+        # Pexels names the quality only for older clips. For the others the app takes the first and
+        # smallest file, 360 x 640. A later version can play image.video_url instead.
+        sharp = min((f for f in files if 1280 <= (f.get("height") or 0) <= 1920), key=lambda f: f["height"], default=file)
         user = v.get("user") or {}
         page, poster = str(v.get("url") or ""), str(v.get("image") or "")
         clips.append(Clip("pexels", str(v.get("id")), f"{_name(page)} {_name(poster)}".strip(), page,
                           str(user.get("name") or ""), file["link"], poster, str(user.get("url") or ""),
                           int(v["duration"]), int(file.get("width") or 0), int(file.get("height") or 0),
-                          "Pexels License"))
+                          "Pexels License", sharp=sharp["link"]))
     return clips
 
 
@@ -337,7 +342,8 @@ A clip fits when it shows the thing, place, animal, material or work that the st
 field of the story, and a student would agree. It does not fit when it shows
 - a flag, money, a building, a uniform or a street of a country that the story is not about,
 - a person who poses or looks into the camera, children, a celebration,
-- a toy, a cartoon, a product, a brand or writing across the picture,
+- a toy, a cartoon, a product, a brand,
+- writing that can be read and names something else, such as COVID-19 on a phone in a story about payments,
 - another event, disaster, war or person than the one in the story, or anything that gives a wrong idea of it,
 - almost nothing: a dark, empty or blurred picture.
 An empty list is a good answer when no clip fits.
@@ -395,7 +401,8 @@ def shortlist(card: dict, scenes: list[str], sites: Sites, used: set[str], size:
                 continue
             seen.add(clip.uid)
             spare = together(place, len(clips), sorted(likes, key=lambda p: (-likes[p], p)), len(others)) if likes else None
-            rows.append((2 * likeness(query, clip) + 0.7 * likes.get(spare, 0) - 0.05 * place - 0.3 * n, n, place, spare))
+            rows.append((2 * likeness(query, clip) + 0.7 * likes.get(spare, 0) + 0.1 * (clip.height >= 1280)
+                         - 0.05 * place - 0.3 * n, n, place, spare))
     rows.sort(key=lambda r: (-r[0], r[1], r[2]))
     return ([(scenes[n], place) for _, n, place, _ in rows[:size]],
             list(dict.fromkeys((scenes[n], spare) for _, n, _, spare in rows[:size] if spare is not None)))
@@ -441,7 +448,7 @@ def judge(cards, options: dict[int, Choice], sites: Sites, ask, look) -> dict[in
 def small_picture(clip: Clip, get=requests.get) -> bytes | None:
     url = clip.poster.split("?")[0]
     url = url.replace("_medium.", "_tiny.") if clip.source == "pixabay" else (
-        url + "?auto=compress&cs=tinysrgb&fm=jpg&fit=crop&h=360&w=203")
+        url + "?auto=compress&cs=tinysrgb&fm=jpg&fit=crop&h=640&w=360")
     try:
         r = get(url, timeout=20)
         if r.status_code == 200 and r.content[:2] == b"\xff\xd8":
@@ -457,7 +464,7 @@ def descriptor(clip: Clip, query: str) -> dict:
     """The picture of a story: the first picture of the clip that the app will play."""
     image = M.describe("pexels", clip.poster, clip.author, clip.author_url, clip.page, clip.license,
                        "video-" + clip.uid, video=False)
-    image.update(query=query, video_url=clip.url, video_provider="pexels", video_credit_name=clip.author,
+    image.update(query=query, video_url=clip.sharp or clip.url, video_provider="pexels", video_credit_name=clip.author,
                  video_credit_url=clip.page, video_thumb_url=None)
     return image
 
@@ -506,6 +513,16 @@ def field_rows(subject: str, sites: Sites, used: set[str], taken: set[str]):
 
 def base_id(card: dict, day: str) -> str:
     return f"SF-{day.replace('-', '')}-{card['order']}"
+
+
+def story_id(card: dict, image: dict, base: str, goals: list[tuple[int, int]]) -> str:
+    before = card.get("image") or {}
+    if not before.get("query"):                    # a new story
+        return leading_id(base, *goals)
+    same = (before["query"], before.get("asset_id")) == (image["query"], image["asset_id"])
+    if same and app_index(card["id"], goals[0][1]) == goals[0][0]:
+        return card["id"]
+    return leading_id(base, *goals, old=card["id"])
 
 
 def attach(payload: dict, sites: Sites, ask=None, look=small_picture, used: set[str] = frozenset(),
@@ -561,7 +578,8 @@ def attach(payload: dict, sites: Sites, ask=None, look=small_picture, used: set[
                 goals.append((spare, len(sites.pixabay(query))))
             elif how == "related" and hand.get("pixabay"):
                 goals.append(tuple(hand["pixabay"]))
-            card["id"], card["image"] = leading_id(base, *goals), descriptor(clip, query)
+            image = descriptor(clip, query)
+            card["id"], card["image"] = story_id(card, image, base, goals), image
             counts["spare"] += len(goals) > 1
             said = f"{query} #{place + 1}/{len(clips)} {clip.words[:60]}"
         else:                                      # no answer from Pexels: at least the right words

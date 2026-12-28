@@ -114,8 +114,8 @@ def generate(settings, session, prompt, records, schema=None, parts=()):
             "temperature": 0.2,
         },
     }
-    if parts:       # 280 tokens for a picture instead of 1,120: enough to see what it shows
-        payload["generationConfig"]["mediaResolution"] = "MEDIA_RESOLUTION_LOW"
+    if parts:       # 560 tokens for a picture instead of 1,120: enough to see what it shows
+        payload["generationConfig"]["mediaResolution"] = "MEDIA_RESOLUTION_MEDIUM"
     if schema:
         payload["generationConfig"]["responseSchema"] = {"type": "ARRAY", "items": schema}
     try:

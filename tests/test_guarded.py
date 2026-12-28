@@ -237,7 +237,7 @@ def test_the_reserve_model_answers_when_the_others_are_used_up(monkeypatch):
     settings = Obj(gemini_model="model-a", gemini_api_key="test")
     ask = lambda text, **more: ai.send_payload({"contents": [{"parts": [{"text": text}]}],          # noqa: E731
                                                 "generationConfig": {"temperature": 0.2, **more}}, settings, Session())
-    assert ask("hello", mediaResolution="MEDIA_RESOLUTION_LOW") == [{"id": 1}] and len(asked) == 2
+    assert ask("hello", mediaResolution="MEDIA_RESOLUTION_MEDIUM") == [{"id": 1}] and len(asked) == 2
     config = asked[-1][1]["generationConfig"]
     assert config["thinkingConfig"] == {"thinkingLevel": "minimal"} and "mediaResolution" not in config
     # two long questions do not reach it within the same minute
@@ -258,6 +258,6 @@ def test_pictures_go_with_the_question(monkeypatch):
     sent = []
     monkeypatch.setattr(G.ai, "send_payload", lambda payload, settings, session: sent.append(payload) or [{"id": 0}])
     assert G.generate(None, None, "Which?", [{"id": 0}], parts=[{"text": "Clip 1"}, {"inline_data": {}}]) == {0: {"id": 0}}
-    assert len(sent[0]["contents"][0]["parts"]) == 3 and sent[0]["generationConfig"]["mediaResolution"] == "MEDIA_RESOLUTION_LOW"
+    assert len(sent[0]["contents"][0]["parts"]) == 3 and sent[0]["generationConfig"]["mediaResolution"] == "MEDIA_RESOLUTION_MEDIUM"
     G.generate(None, None, "Which?", [{"id": 0}])
     assert "mediaResolution" not in sent[1]["generationConfig"]

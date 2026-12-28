@@ -34,9 +34,11 @@ def judge(cards, options, sites, ask, look):
     return fits
 K.ideas, K.judge = one_set, judge
 ai._refused[ai.CAREFUL] = 9
+ai.MODEL_FALLBACKS[:] = [ai.CAREFUL]          # the light models have work to do tonight
+settings = settings.__class__(**{**settings.__dict__, "gemini_model": ai.CAREFUL})
 with requests.Session() as t:
     ask = partial(G.generate, settings, t)
-    for name, a in (("light", ask), ("reserve", partial(ask, careful=True))):
+    for name, a in (("reserve", partial(ask, careful=True)),):
         day, began = copy.deepcopy(first), time.time()
         print("MODEL", name)
         K.attach(day, sites, a, look)

@@ -61,7 +61,7 @@ Quotas live in `factbot/subjects.py`. `FACTS_PER_SUBJECT=N` forces N for every s
 | `subject_order`       | integer         | 1..k, position **inside its subject** (story 1 of 3 in the ring)    |
 | `title`               | string          | Max **60 chars**                                                    |
 | `fact`                | string          | 30-150 chars, 1-2 **complete** sentences, never cut off, no `…`; readable without opening `source_url` |
-| `why_it_matters`      | string          | Max **90 chars**, exam angle                                        |
+| `why_it_matters`      | string \| null  | Max **90 chars**, one more fact from the source                     |
 | `subject`             | string          | One of the 10 subjects above                                        |
 | `exam_tags`           | list of strings | 1–4 short terms for exam preparation                                |
 | `source_name`         | string          | e.g. `"The Hindu"`, `"PIB"`, or `"Wikipedia"` for reference topics  |

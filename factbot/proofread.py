@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from collections import Counter
 from datetime import date, datetime, timedelta
 
@@ -65,6 +66,8 @@ _WORDS = {w: n for n, w in enumerate(
     "seventeen eighteen nineteen twenty".split(), 2)}            # "one" is mostly no number
 _PARTS = {"half": "50", "third": "33", "two-thirds": "67", "quarter": "25", "three-quarters": "75",
           "three-fourths": "75", "fifth": "20", "tenth": "10"}
+# Words with a capital letter that say what a name is: the Pacific Ocean, the Union Government.
+KINDS = {w[:4] for w in "india ocean river desert island state district union government ministry earth moon".split()}
 _TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
 _WORDS.update(_TENS)
 _WORDS.update({f"{t}-{w}": n + m for t, n in _TENS.items()
@@ -107,11 +110,17 @@ def _without_dates(text: str, day: date | None) -> str:
     return re.sub(rf"\b(?:{day.year - 1}|{day.year}|{day.year + 1})\b", " ", text)
 
 
+def _plain(text: str) -> str:
+    """'El Niño' and 'El Nino' are one name."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+
+
 def strange_names(text: str, source: str) -> list[str]:
-    """Names in the middle of a sentence that the source does not have. 'Indian' covers 'India', and
-    'CII' covers 'Confederation of Indian Industry'."""
-    words = {w.casefold() for w in E.words(source)}
-    known = {w[:4] for w in words} | {m[:4] for m in MONTHS} | {"indi"}
+    """Names in the middle of a sentence that the source does not have. 'Indian' covers 'India',
+    'CII' covers 'Confederation of Indian Industry', and 'the Pacific' may become 'the Pacific Ocean'."""
+    text = _plain(text)
+    words = {w.casefold() for w in E.words(_plain(source))}
+    known = {w[:4] for w in words} | {m[:4] for m in MONTHS} | KINDS
     for name in re.findall(r"\b[A-Z][a-z]+(?:(?: (?:of|for|and|the|on))* [A-Z][a-z]+)+", text):
         parts = re.findall(r"[A-Z][a-z]+", name)
         if "".join(p[0] for p in parts).casefold() in words:

@@ -124,6 +124,7 @@ def test_names_that_the_source_does_not_have():
     assert P.strange_names("China wants to reach Jupiter, the agency of Beijing says.", text) == ["Beijing"]
     assert P.strange_names("The agency of China plans it for March. Later, India may join.", text) == []
     assert P.strange_names("Rates should fall, the Confederation of Indian Industry says.", "CII wants lower rates.") == []
+    assert P.strange_names("Now El Nino warms the Pacific Ocean.", "El Niño is a warming of the Pacific.") == []
     assert P.strange_names("Rates should fall, the Chamber of Indian Trade says.", "CII wants lower rates.") == ["Chamber", "Trade"]
 
 

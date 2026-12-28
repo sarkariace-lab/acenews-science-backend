@@ -99,6 +99,7 @@ def test_many_stories_go_in_small_groups():
 def test_numbers_are_compared_and_not_their_spelling():
     assert P.figures("6%, 2,600 crore and 80-90") == P.figures("six per cent of 2600, 80 to 90") == {"6", "2600", "80", "90"}
     assert P.figures("one of the seventeen") == {"17"}
+    assert P.figures("three out of four") == P.figures("nearly three-fourths")
     day = date(2026, 12, 28)
     assert not P.figures(P._without_dates("on 27 December 2026, or December 25, or in 2027", day))
     assert P.figures(P._without_dates("on 3 December 2024", day)) == {"3", "2024"}
@@ -119,6 +120,8 @@ def test_the_name_of_a_wikipedia_subject_may_be_said():
     article = Obj(title="Commission for Rivers", evergreen=True, published=None)
     assert G.guard(article, text).ok(fact)
     assert not G.guard(Obj(title="Commission for Rivers", published=None), text).ok(fact)      # a newspaper's headline
+    assert E.Guard("x", "It is the Supreme Court of the country.").ok("How the Supreme Court of India began")
+    assert not E.Guard("x", "It is the highest court of the country.").ok("It is the highest court of the land")
     # a term in quotation marks is no quotation
     assert E.Guard("x", 'The so-called "dark flow" moves galaxies.').ok("Dark flow is a motion of galaxies.")
     assert not E.Guard("x", 'He said: "We will never give up this river."').ok("They will never give up this river.")

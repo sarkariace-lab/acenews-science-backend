@@ -36,6 +36,7 @@ RESERVE_TOKENS = 15000
 RESERVE_TIMEOUT = 300
 RESERVE_PAUSES = (0, 3, 5, 10, 15, 30, 30)
 RESERVE_BUDGET = 75 * 60     # seconds of one run; then the day is published with what there is
+RUN_BUDGET = 95 * 60         # seconds; the job may take 120 minutes, and a day that is ready has to be saved
 GEMINI_TIMEOUT = 90  # seconds per model attempt
 GEMINI_BATCH = 9     # articles per Gemini request (a full day is ~30 articles -> several requests)
 GEMINI_PAUSE = 2.0   # seconds between batches, keeps free-tier rate limits happy
@@ -413,6 +414,14 @@ def refusal(resp) -> str:
     return _KEY.sub("<key>", " ".join(text.split()))[:220]
 
 
+_began = time.monotonic()                  # of this run
+
+
+def _late() -> bool:
+    """Too late for another question: what has no answer yet stays as it is, and the day is published."""
+    return time.monotonic() - _began > RUN_BUDGET
+
+
 _minute: list[tuple[float, int]] = []     # when the reserve model read how many tokens
 _spent = 0.0                               # seconds that it has taken in this run
 
@@ -442,7 +451,7 @@ def _reserve_tries(payload, settings, session, start):
                   maxOutputTokens=16384)
     config.pop("mediaResolution", None)       # a setting of the Gemini models
     for pause in RESERVE_PAUSES:
-        if _spent + time.monotonic() - start > RESERVE_BUDGET:
+        if _late() or _spent + time.monotonic() - start > RESERVE_BUDGET:
             log.warning("No time left for the reserve model")
             return None
         now = time.monotonic()
@@ -476,6 +485,8 @@ _refused: dict[str, int] = {}      # how often in a row the better models have n
 
 def send_payload(payload, settings, session, careful=False):
     """The answer of the first model that gives one. careful: a task that needs a good reader."""
+    if _late():
+        raise RuntimeError("no time left in this run")
     skipped: list[str] = []
     resp = None
     if careful:
@@ -501,6 +512,8 @@ def _first_answer(models, payload, settings, session, skipped):
     # Google retires models often. If a model is gone (404) or out of quota (429),
     # quietly try the next one instead of failing the whole day.
     for model in models:
+        if _late():
+            break
         # A silent model costs 90 seconds, and at the end of a day every request comes to this one.
         if model == CAREFUL:
             if _refused.get(model, 0) >= CAREFUL_TRIES:

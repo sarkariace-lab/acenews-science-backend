@@ -196,3 +196,20 @@ def test_the_better_models_read_first(monkeypatch):
     asked.clear()
     send()
     assert ai.CAREFUL not in asked and asked[-1] == ai.RESERVE
+
+
+def test_a_night_with_silent_models_still_ends_in_time(monkeypatch):
+    """The job is stopped after 120 minutes. Stories that are ready are published without more questions."""
+    class Session:
+        def post(self, *_, **__):
+            raise AssertionError("asked although it is too late")
+
+    monkeypatch.setattr(ai, "_began", ai.time.monotonic() - ai.RUN_BUDGET - 1)
+    monkeypatch.setattr(G.time, "sleep", lambda seconds: pytest.fail("waited although it is too late"))
+    settings = Obj(gemini_model="gemini-3.5-flash-lite", gemini_api_key="test")
+    assert G.generate(settings, Session(), "prompt", [{"id": 1}]) == {}
+    assert ai._first_answer(["gemini-3.5-flash-lite"], {}, settings, Session(), []) is None
+    assert ai._ask_reserve({"contents": []}, settings, Session()) is None
+    story = {"title": "The Rampur Bill", "fact": "The Bill has seven parts and was passed by the house.", "why_it_matters": None}
+    ask = lambda *a: G.generate(settings, Session(), *a)        # noqa: E731
+    assert P.compare([story], [source()], ask) == [story]

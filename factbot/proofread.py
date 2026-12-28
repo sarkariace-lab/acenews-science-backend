@@ -143,6 +143,26 @@ def takeaway(answer: dict, source: str, guard: E.Guard, day: date | None) -> str
     return why if good else None
 
 
+def _tidy(answer: dict) -> dict:
+    """The answer with all its fields as text, and an empty 'problem' when the model wrote 'none'."""
+    tidy = {k: " ".join(v.split()) if isinstance(v := answer.get(k), str) else "" for k in ("evidence", "problem", *SIZES)}
+    if E.norm(tidy["problem"]) in NOTHING:
+        tidy["problem"] = ""
+    return {**tidy, "usable": answer.get("usable") is not False}
+
+
+def _corrected(card: dict, answer: dict, why: str | None) -> dict:
+    """The card with the texts of the answer; the same card if nothing has changed."""
+    new = {"title": answer["title"], "fact": answer["fact"], "why_it_matters": why}
+    if all((card.get(k) or None) == v for k, v in new.items()):
+        return card
+    log.info("corrected: %s | %s | %s -> %s | %s | %s", card["title"], card["fact"], answer["problem"] or "clearer",
+             *new.values())
+    card = {**card, **new, "key_takeaway": why}
+    card.pop("hi", None)                 # a translation of the old words
+    return card
+
+
 def compare(cards: list[dict | None], sources: list[dict], ask) -> list[dict | None]:
     """The cards after a look at their sources: as they were, corrected, or None.
 
@@ -150,59 +170,47 @@ def compare(cards: list[dict | None], sources: list[dict], ask) -> list[dict | N
     cards = list(cards)
     texts = [clean(s.get("text") or "")[:SOURCE] for s in sources]
     days = [day_of(s.get("published")) for s in sources]
-    guards = {i: sources[i]["guard"] for i, c in enumerate(cards) if c and texts[i]}
-    open_, refused, wrong, counts = list(guards), {}, {}, Counter()
-    if missing := sum(c is not None for c in cards) - len(guards):
-        counts["without a source"] = missing
+    waiting = [i for i, card in enumerate(cards) if card and texts[i]]
+    counts = Counter({"without a source": sum(c is not None for c in cards) - len(waiting)})
+    refused: dict[int, dict] = {}        # the last answer that did not hold, and why
+    wrong: dict[int, str] = {}           # what the model found wrong in a story that is not corrected yet
+
+    def record(i):
+        return {"id": i, "published": f"{days[i]:%A, %d %B %Y}" if days[i] else "", "source": texts[i],
+                "story": {k: cards[i].get(k) or "" for k in SIZES}, **refused.get(i, {})}
+
+    def settled(i, answer) -> bool:
+        if not answer["usable"]:
+            log.info("taken out, nothing to learn: %s | %s", cards[i]["title"], answer["problem"])
+            cards[i] = None
+            counts["taken out"] += 1
+            return True
+        if answer["problem"]:
+            wrong[i] = answer["problem"]
+        guard = sources[i]["guard"]
+        if why := refusal(answer, texts[i], guard, days[i]):
+            log.info("sent back: %s | %s | %s", answer["title"], answer["fact"], why)
+            refused[i] = {"answer": {k: answer[k] for k in ("evidence", *SIZES)}, "refused": why}
+            return False
+        old = cards[i]
+        cards[i] = _corrected(old, answer, takeaway(answer, texts[i], guard, days[i]))
+        counts["right" if cards[i] is old else "corrected"] += 1
+        return True
+
     for attempt in range(ATTEMPTS):
         left = []
-        for start in range(0, len(open_), STORIES_A_REQUEST):
-            batch = open_[start:start + STORIES_A_REQUEST]
-            records = [{"id": i, "published": f"{days[i]:%A, %d %B %Y}" if days[i] else "", "source": texts[i],
-                        "story": {k: cards[i].get(k) or "" for k in SIZES}, **refused.get(i, {})} for i in batch]
-            answers = ask(PROOFREAD + (RETRY if attempt else ""), records, SCHEMA)
-            for i in batch:
-                if i not in answers:
-                    left.append(i)
-                    continue
-                answer = {k: answers[i].get(k) for k in SCHEMA["properties"]}
-                answer = {k: " ".join(v.split()) if isinstance(v, str) else v if k == "usable" else ""
-                          for k, v in answer.items()}
-                if answer["usable"] is False:
-                    log.info("taken out, nothing to learn: %s | %s", cards[i]["title"], answer["problem"])
-                    cards[i] = None
-                    counts["taken out"] += 1
-                    continue
-                if E.norm(answer["problem"]) in NOTHING:
-                    answer["problem"] = ""
-                if answer["problem"]:
-                    wrong[i] = answer["problem"]
-                why = refusal(answer, texts[i], guards[i], days[i])
-                if why:
-                    log.info("sent back: %s | %s | %s", answer["title"], answer["fact"], why)
-                    refused[i] = {"answer": {k: answer[k] for k in ("evidence", *SIZES)}, "refused": why}
-                    left.append(i)
-                    continue
-                wrong.pop(i, None)
-                new = {k: answer[k] for k in ("title", "fact")}
-                new["why_it_matters"] = takeaway(answer, texts[i], guards[i], days[i])
-                same = all((cards[i].get(k) or None) == new[k] for k in new)
-                counts["right" if same else "corrected"] += 1
-                if not same:
-                    log.info("corrected: %s | %s | %s -> %s | %s | %s", cards[i]["title"], cards[i]["fact"],
-                             answer["problem"] or "clearer", *new.values())
-                    cards[i] = {**cards[i], **new, "key_takeaway": new["why_it_matters"]}
-                    cards[i].pop("hi", None)          # a translation of the old words
-        open_ = left
-        if not open_:
-            break
-    for i in open_:
-        if i in wrong:       # known to be wrong, and no good correction came
+        for start in range(0, len(waiting), STORIES_A_REQUEST):
+            batch = waiting[start:start + STORIES_A_REQUEST]
+            answers = ask(PROOFREAD + (RETRY if attempt else ""), [record(i) for i in batch], SCHEMA)
+            left += [i for i in batch if i not in answers or not settled(i, _tidy(answers[i]))]
+        waiting = left
+    for i in waiting:
+        if i in wrong:                   # and no good correction came
             log.info("taken out, not corrected: %s | %s | %s", cards[i]["title"], wrong[i], refused[i]["refused"])
             cards[i] = None
             counts["taken out"] += 1
         else:
             counts["not checked"] += 1
-            log.warning("not checked: %s | %s", cards[i]["title"], (refused.get(i) or {}).get("refused", "no answer"))
-    log.info("proofreading: %s", ", ".join(f"{k} {n}" for k, n in counts.items()) or "nothing to do")
+            log.warning("not checked: %s | %s", cards[i]["title"], refused.get(i, {}).get("refused", "no answer"))
+    log.info("proofreading: %s", ", ".join(f"{k} {n}" for k, n in counts.items() if n) or "nothing to do")
     return cards

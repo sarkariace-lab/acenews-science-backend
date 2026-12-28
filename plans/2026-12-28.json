@@ -1,3 +1,237 @@
 {
- "16": {"drop": "the source says that the test was negative; and no names of patients"}
+ "1": {
+  "title": "Tobacco Board (Amendment) Bill, 2026",
+  "fact": "Introduced in the Lok Sabha on 28 December 2026, the Bill would give tobacco growers eight seats on the Tobacco Board instead of six.",
+  "why_it_matters": "Minor offences would bring a civil penalty in place of a criminal case."
+ },
+ "2": {
+  "title": "How the Supreme Court of India Began",
+  "fact": "It replaced two older bodies, the Federal Court and the Privy Council's Judicial Committee, and first sat on 28 January 1950.",
+  "why_it_matters": "It has sat in its present New Delhi building since 1958."
+ },
+ "3": {
+  "title": "National Commission for Women at a Glance",
+  "fact": "This statutory body was set up on 31 January 1992 under a 1990 Act, and Jayanti Patnaik was its first head.",
+  "why_it_matters": "It gives the government advice on policies that concern women.",
+  "query": "woman india",
+  "clip": "38905214",
+  "pixabay": [
+   2,
+   10
+  ]
+ },
+ "4": {
+  "title": "New Year Crowds at Puri's Jagannath Temple",
+  "fact": "Odisha Police will deploy 60 platoons in Puri as pilgrims gather before New Year; about 1.5 lakh people came on 27 December.",
+  "why_it_matters": "The Jagannath temple dates back to the 12th century.",
+  "query": "odisha temple",
+  "clip": "34738275",
+  "pixabay": [
+   0,
+   10
+  ],
+  "real": "File:SinhadwaraShreeJagannathTemplePuri.webm"
+ },
+ "5": {
+  "title": "Indian National Congress Was Born in 1885",
+  "fact": "The party was founded on 28 December 1885, and W.C. Bonnerjee led its first session, held in Bombay."
+ },
+ "6": {
+  "title": "Permanent Settlement of Bengal, 1793",
+  "fact": "Under Lord Cornwallis, the East India Company fixed the land revenue of Bengal in 1793 and treated zamindars as owners of the land.",
+  "why_it_matters": "It created a class of Indian landlords loyal to the British.",
+  "query": "rice field india",
+  "clip": "34655963",
+  "pixabay": [
+   7,
+   10
+  ]
+ },
+ "7": {
+  "title": "El Niño Rains Bring Deadly Floods to Ecuador",
+  "fact": "Floods and mudslides after heavy rain on 18 December 2026 killed at least 19 people in Ecuador's towns of San Vicente and Manta.",
+  "why_it_matters": "Violent weather has killed at least 85 people in Ecuador since late August.",
+  "query": "landslide",
+  "clip": "40990804",
+  "pixabay": [
+   0,
+   3
+  ],
+  "real": "File:NASA Model Finds Landslide Threats in Near Real-Time During Heavy Rains.webm"
+ },
+ "8": {
+  "title": "How Many Tropical Cyclones Form in a Year?",
+  "fact": "Each year about 80-90 such storms get a name worldwide, and more than half of them reach winds of 120 km/h or more.",
+  "why_it_matters": "Such storms are hurricanes in the Atlantic and typhoons in the north-west Pacific.",
+  "query": "palm trees storm",
+  "clip": "37872699",
+  "pixabay": [
+   3,
+   10
+  ]
+ },
+ "9": {
+  "title": "Thar Desert: Size and Location",
+  "fact": "The Thar spreads over 264,091 sq km; about two-thirds of it is in India, mostly in Rajasthan, and the rest is in Pakistan.",
+  "why_it_matters": "Roughly 6% of India's area belongs to this desert."
+ },
+ "10": {
+  "title": "Union Budget May Give More to Welfare Schemes",
+  "fact": "The next Union Budget may raise funds by up to one-fifth for 13 ministries and departments linked to poverty reduction, a report says."
+ },
+ "11": {
+  "title": "CII Wants Just Two TDS Rates",
+  "fact": "For the Union Budget 2027-28, the industry body CII asks the government to cut the present 37 TDS rates to only two: 1% and 5%.",
+  "why_it_matters": "TDS is tax cut from a payment before the money reaches the receiver."
+ },
+ "12": {
+  "title": "CBDC: Digital Money of a Central Bank",
+  "fact": "A CBDC is digital money issued by a country's central bank; the Bahamas, Jamaica, Nigeria and India have launched one.",
+  "why_it_matters": "India's version is the Digital Rupee of the Reserve Bank of India.",
+  "query": "mobile payment",
+  "clip": "6898096",
+  "pixabay": [
+   1,
+   10
+  ]
+ },
+ "13": {
+  "title": "Super El Niño Will Last Into 2027",
+  "fact": "The WMO sees a 100% chance of El Niño conditions until March 2027 and 80% until May; the peak is expected in January.",
+  "why_it_matters": "It has brought floods to South America and an uneven monsoon to India."
+ },
+ "14": {
+  "title": "Silent Valley National Park, Kerala",
+  "fact": "This park in the Nilgiri hills of Kerala has a core zone of 89.52 sq km and lies in the Nilgiri Biosphere Reserve.",
+  "why_it_matters": "The British are said to have chosen the name because no cicadas were heard.",
+  "query": "kerala forest",
+  "clip": "38984883",
+  "pixabay": [
+   4,
+   10
+  ]
+ },
+ "15": {
+  "title": "Kyoto Protocol on Greenhouse Gases",
+  "fact": "Adopted in Japan on 11 December 1997, this climate treaty took effect on 16 February 2005; Canada left it in 2012.",
+  "why_it_matters": "It bound developed countries to cut their greenhouse gas emissions.",
+  "query": "factory smoke",
+  "clip": "41338517",
+  "pixabay": [
+   1,
+   10
+  ],
+  "real": "File:Mysimpleshow Transfer 1 What is the Kyoto Protocol .webm"
+ },
+ "16": {
+  "drop": "the source says that the test was negative; and no names of patients"
+ },
+ "17": {
+  "title": "Most Earthworms of India Live Nowhere Else",
+  "fact": "India has 497 known earthworm species, and nearly three out of four are found in no other country.",
+  "why_it_matters": "DNA data are public for less than one-third of them.",
+  "query": "earthworm",
+  "clip": "10527935",
+  "pixabay": [
+   0,
+   10
+  ],
+  "real": "File:Earthworm - tokyo area - May 6 2021.webm"
+ },
+ "18": {
+  "title": "What the Liver Does in Our Body",
+  "fact": "The liver sits below the diaphragm; it breaks down toxins, makes proteins and stores glucose in the form of glycogen.",
+  "why_it_matters": "It also makes bile, which helps the body to digest fat.",
+  "query": "human anatomy organ",
+  "clip": "8108920",
+  "pixabay": [
+   0,
+   9
+  ]
+ },
+ "19": {
+  "title": "LIGO-India Will Detect Gravitational Waves",
+  "fact": "India is building a gravitational-wave detector near Aundha Nagnath in Maharashtra's Hingoli district, to be ready by 2030.",
+  "why_it_matters": "The Cabinet approved the Rs 2,600 crore project in April 2023.",
+  "query": "black hole",
+  "clip": "39859850",
+  "pixabay": [
+   1,
+   10
+  ],
+  "real": "File:Warped Space and Time Around Colliding Black Holes (Courtesy Caltech-MIT-LIGO Laboratory, produced by SXS project).webm"
+ },
+ "20": {
+  "title": "Dark Energy Makes Up Most of the Universe",
+  "fact": "Dark energy forms about 68% of the cosmos and dark matter 27%; stars, planets and all other ordinary matter form only 5%.",
+  "why_it_matters": "It is the reason why the universe expands faster and faster.",
+  "query": "galaxy stars",
+  "clip": "39576734",
+  "pixabay": [
+   4,
+   10
+  ],
+  "real": "File:WFIRST 2017 AAS Hyperwall Presentation (SVS12417 - Dark Energy Expansion Graph FINAL).webm"
+ },
+ "21": {
+  "title": "Moon Soil Keeps Traces of Exploded Stars",
+  "fact": "A new model by Emily Costello's team can read traces of supernovas in lunar soil, which may hold a record of at least 80 million years.",
+  "why_it_matters": "It can guide where future Moon missions should collect soil cores."
+ },
+ "22": {
+  "title": "Tianwen-4: China's Planned Mission to Jupiter",
+  "fact": "China plans to launch Tianwen-4 around 2030; it will study Jupiter and send a lander to the moon Callisto.",
+  "why_it_matters": "The probe should reach Jupiter by 2035 and land on Callisto in 2038.",
+  "query": "jupiter planet",
+  "clip": "14618955",
+  "pixabay": [
+   3,
+   10
+  ],
+  "real": "File:Jupiter - Perijove 22 (48898282817).webm"
+ },
+ "23": {
+  "title": "Two Ways in Which a Supernova Happens",
+  "fact": "A star explodes as a supernova when the core of a massive star collapses or when nuclear fusion runs away in a white dwarf.",
+  "why_it_matters": "After the collapse, a black hole or a neutron star may remain.",
+  "query": "space explosion",
+  "clip": "39600301",
+  "pixabay": [
+   1,
+   9
+  ],
+  "real": "File:Artist's impression time-lapse of distant supernovae.webm"
+ },
+ "24": {
+  "title": "AutoDNA: An AI That Runs Lab Experiments",
+  "fact": "Researchers at Shanghai Jiao Tong University built AutoDNA, an AI system whose agents carry out complex lab experiments.",
+  "why_it_matters": "The study came out in the journal Nature on 4 November 2026."
+ },
+ "25": {
+  "title": "Riemann Hypothesis: AI-Aided Proof Is Announced",
+  "fact": "Levent Alpöge announced a proof on 20 November 2026; the Lean software checked it, but mathematicians still have to understand it.",
+  "why_it_matters": "The 1859 problem is about how prime numbers are spread.",
+  "query": "mathematics formula",
+  "clip": "6272048",
+  "pixabay": [
+   1,
+   9
+  ]
+ },
+ "26": {
+  "title": "Pokhran-II: India's Nuclear Tests of 1998",
+  "fact": "In Operation Shakti, India carried out five nuclear tests at Pokhran in Rajasthan: three on 11 May 1998 and two on 13 May 1998.",
+  "why_it_matters": "India's first nuclear test, Smiling Buddha, took place there in May 1974.",
+  "query": "rajasthan desert",
+  "clip": "16582411",
+  "pixabay": [
+   5,
+   10
+  ]
+ },
+ "27": {
+  "title": "Wassenaar Arrangement on Arms Exports",
+  "fact": "Set up in July 1996, this group of 42 states controls exports of weapons and of goods with both civil and military uses.",
+  "why_it_matters": "India became its 42nd member on 7 December 2017."
+ }
 }

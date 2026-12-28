@@ -158,12 +158,31 @@ AVOID = re.compile(
     r"cutouts?|stop motion|bitcoins?|crypto\w*|barista|wine|beer|hungarian?|hungary|budapest|reichstag|"
     r"german(?:y)?|westminster|thailand|baht|dollars?|euros?|nigerian?|kremlin|swiss|switzerland|turkish|dutch)\b",
     re.I)
+# A temple in Nepal is no picture of Puri, and a river in Iceland none of Kerala.
+FAR = 0.6
+ELSEWHERE = re.compile(
+    r"\b(?:nepal(?:ese|i)?|kathmandu|bhaktapur|bangladeshi?|dhaka|sri lankan?|bhutan(?:ese)?|tibet(?:an)?|myanmar|bangkok|"
+    r"indonesian?|bali|vietnam(?:ese)?|hanoi|malaysian?|singapore|philippines?|manila|japan(?:ese)?|kyoto|osaka|"
+    r"korean?|seoul|chinese|shanghai|hong kong|taiwan(?:ese)?|mongolian?|iran(?:ian)?|iraqi?|israeli?|egypt(?:ian)?|"
+    r"cairo|morocc(?:o|an)|sahara|namibian?|kenyan?|africa(?:n)?|ethiopian?|turkey|bosphorus|greece|greek|athens|"
+    r"venice|milan|spain|spanish|barcelona|madrid|portug(?:al|uese)|lisbon|austrian?|czech|prague|poland|polish|"
+    r"sweden|swedish|norw(?:ay|egian)|finland|denmark|iceland(?:ic)?|ireland|irish|scotland|scottish|netherlands|"
+    r"amsterdam|belgium|ukrain(?:e|ian)|kyiv|chernobyl|mexic(?:o|an)|brazil(?:ian)?|argentina|chile|peru|cuban?|"
+    r"canadian|niagara|california|florida|miami|chicago|los angeles|las vegas|hawaii|alaska|texas|australian?|"
+    r"new zealand|statue of liberty|saudi|qatar|kuwait|abu dhabi)\b", re.I)
 
 
 def barred(clip: Clip, story: str) -> bool:
     words = set(_plain(story).split())
     return any(not set(_plain(m.group(0)).split()) <= words
                for pattern in (AVOID, C.FOREIGN) for m in pattern.finditer(clip.words))
+
+
+def elsewhere(clip: Clip, story: str) -> bool:
+    """Was it filmed in a country that the story is not about? Good for a whale or a wave, but such a
+    clip comes after all others. A story about 'Chinese' scientists may show China."""
+    starts = {w[:4] for w in _plain(story).split()}
+    return any(not {w[:4] for w in _plain(m.group(0)).split()} <= starts for m in ELSEWHERE.finditer(clip.words))
 
 
 def likeness(query: str, clip: Clip) -> float:
@@ -395,14 +414,15 @@ def shortlist(card: dict, scenes: list[str], sites: Sites, used: set[str], size:
     rows, seen = [], set()
     for n, query in enumerate(scenes):
         clips, others = sites.pexels(query), sites.pixabay(query)
-        likes = {p: likeness(query, c) for p, c in enumerate(others) if not barred(c, f"{story} {query}")}
+        likes = {p: likeness(query, c) - FAR * elsewhere(c, story)
+                 for p, c in enumerate(others) if not barred(c, f"{story} {query}")}
         for place, clip in enumerate(clips):
             if clip.uid in seen or clip.uid in used or not clip.words or barred(clip, f"{story} {query}"):
                 continue
             seen.add(clip.uid)
             spare = together(place, len(clips), sorted(likes, key=lambda p: (-likes[p], p)), len(others)) if likes else None
-            rows.append((2 * likeness(query, clip) + 0.7 * likes.get(spare, 0) + 0.1 * (clip.height >= 1280)
-                         - 0.05 * place - 0.3 * n, n, place, spare))
+            rows.append((2 * likeness(query, clip) - 2 * FAR * elsewhere(clip, story) + 0.7 * likes.get(spare, 0)
+                         + 0.1 * (clip.height >= 1280) - 0.05 * place - 0.3 * n, n, place, spare))
     rows.sort(key=lambda r: (-r[0], r[1], r[2]))
     return ([(scenes[n], place) for _, n, place, _ in rows[:size]],
             list(dict.fromkeys((scenes[n], spare) for _, n, _, spare in rows[:size] if spare is not None)))
@@ -550,6 +570,7 @@ def attach(payload: dict, sites: Sites, ask=None, look=small_picture, used: set[
         names = dict.fromkeys(article_name(card) + wanted[i]["real"])
         real = list({c.uid: c for q in names for c in sites.commons(q)[:4]}.values())[:5]
         options[i] = Choice(rows, spares, real)
+        log.info("searches for %s | %s", card["title"][:50], " / ".join(scenes))
     fits = judge(cards, options, sites, ask, look) if options else {}
 
     counts = {"related": 0, "field": 0, "none": 0, "real": 0, "spare": 0, "kept": len(kept)}

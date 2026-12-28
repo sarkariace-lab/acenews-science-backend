@@ -26,12 +26,14 @@ The app shows **one story ring per subject**:
 3. **Ranks news per subject** by keyword evidence (`factbot/ranker.py`), drops junk and general politics noise,
    and fills each subject's quota: best news first (capped), then evergreen topics.
 4. **Writes the cards with Gemini** in batches of 9 articles (title ≤ 60, fact ≤ 150, why-it-matters ≤ 90 chars,
-   exam tags). If Gemini is down or out of quota, rule-based cards are used, so the day is never empty.
-5. **Chooses a video clip that fits each story** on Pexels and Pixabay and gives the story an ID that leads the
+   exam tags) from a list of facts of the article, never from its sentences.
+5. **Compares each story with its source** (`factbot/proofread.py`): a model that sees both corrects what is wrong
+   or unclear, local checks look at names, numbers and copied words, and only what cannot be corrected is dropped.
+6. **Chooses a video clip that fits each story** on Pexels and Pixabay and gives the story an ID that leads the
    app to exactly that clip; adds a real recording from Wikimedia Commons when there is one (`factbot/clips.py`).
-6. **Publishes** one document `science_facts/YYYY-MM-DD` with `facts[]` and a `subjects[]` ring list.
+7. **Publishes** one document `science_facts/YYYY-MM-DD` with `facts[]` and a `subjects[]` ring list.
    Day documents older than 60 days are deleted.
-7. **No repeats**: a source URL used in the last 30 days is never used again.
+8. **No repeats**: a source URL used in the last 30 days is never used again.
 
 ### Every card is complete and self-contained
 
@@ -87,6 +89,10 @@ python main.py --force
 
 # Do the keys for Gemini, Pexels and Pixabay work?
 python main.py --check-keys
+
+# Compare the stories of a published day (the newest, or --date) with their sources again and correct them;
+# with --dry-run it is only shown
+python main.py --check-texts --dry-run
 
 # New clips for the newest published day (or --date), its texts stay; with --dry-run nothing is written
 python main.py --clips-only

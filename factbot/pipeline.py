@@ -138,7 +138,7 @@ def build_payload(
 def choose_clips(settings: Settings, payload: dict, used: set[str], plan: dict | None = None) -> dict[str, int]:
     sites = clips.Sites(settings.pexels_api_key, settings.pixabay_api_key)
     with requests.Session() as transport:
-        ask = partial(guarded.generate, settings, transport) if settings.gemini_api_key else None
+        ask = partial(guarded.generate, settings, transport, careful=True) if settings.gemini_api_key else None
         return clips.attach(payload, sites, ask, used=used, plan=plan, keep=plan is not None)
 
 

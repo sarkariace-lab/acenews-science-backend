@@ -62,12 +62,14 @@ _WORDS = {w: n for n, w in enumerate(
     "two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
     "seventeen eighteen nineteen twenty".split(), 2)}
 _WORDS.update({w: 10 * n for n, w in enumerate("thirty forty fifty sixty seventy eighty ninety".split(), 3)})
+_WORDS.update({w + end: n for w, n in (("third", 3), ("fourth", 4), ("quarter", 4), ("fifth", 5), ("tenth", 10))
+               for end in ("", "s")})
 _NUMBER_WORD = re.compile(r"\b(?:" + "|".join(_WORDS) + r")\b", re.I)
 _MONTHS = "January February March April May June July August September October November December".split()
 
 
 def figures(text: str) -> set[str]:
-    """The numbers of a text, however they are written: 6%, six per cent; 2,600, 2600."""
+    """The numbers of a text, however they are written: 6%, six per cent; 2,600, 2600; three-fourths."""
     text = _NUMBER_WORD.sub(lambda m: str(_WORDS[m.group(0).lower()]), text)
     return {n.replace(",", "").rstrip("%") for n in re.findall(r"\d+(?:[.,]\d+)*%?", text)}
 

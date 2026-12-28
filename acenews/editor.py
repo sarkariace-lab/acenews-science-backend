@@ -59,6 +59,9 @@ def runs(seq, n):
     return (tuple(seq[i : i + n]) for i in range(len(seq) - n + 1))
 
 
+SMALL = {"the", "of", "and", "in", "for", "to", "a", "an", "on", "at", "by", "s"}
+
+
 class Guard:
     def __init__(self, title, source):
         self.title = norm(title)
@@ -77,9 +80,10 @@ class Guard:
             )
             for n, store in ((4, self.four), (5, self.bad)):
                 for i, seq in enumerate(runs(lower, n)):
-                    if (
-                        sum(t[0].isupper() or t[0].isdigit() for t in tokens[i : i + n])
-                        < 3
+                    # Names cannot be said in other words: "the Supreme Court of India".
+                    names = [t[0].isupper() or t[0].isdigit() for t in tokens[i : i + n]]
+                    if sum(names) < 3 and not (
+                        sum(names) == 2 and all(k or w in SMALL for k, w in zip(names, seq))
                     ):
                         store.add(seq)
 

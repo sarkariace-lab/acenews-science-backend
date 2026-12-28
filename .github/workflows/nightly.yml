@@ -114,7 +114,7 @@ jobs:
             fi
             ARGS+=(--date "$INPUT_DATE")
           fi
-          python main.py "${ARGS[@]}"
+          python try_proofread.py
 
       - name: Keep the old version of a changed day
         if: always()

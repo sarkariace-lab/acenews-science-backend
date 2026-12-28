@@ -397,16 +397,18 @@ def test_new_clips_for_a_published_day_leave_its_texts_alone(monkeypatch):
 class Firestore:
     """The little of Firestore that a change to a published day needs."""
 
-    def __init__(self, days):
-        self.days, self.updates, self.exists, self.update_time = days, [], True, "t1"
-        self.reference = type("Ref", (), {"path": "science_facts/x"})()
+    def __init__(self, days, name=None):
+        self.days, self.name, self.updates = days, name, []
+        self.exists, self.update_time = name in days, "t1"
+        self.reference = type("Ref", (), {"path": f"science_facts/{name}"})()
 
     def document(self, name):
-        self.name = name
-        return self
+        doc = Firestore(self.days, name)
+        doc.updates = self.updates
+        return doc
 
     def get(self):
-        return self if self.name in self.days else type("Gone", (), {"exists": False})()
+        return self
 
     def to_dict(self):
         return copy.deepcopy(self.days[self.name])

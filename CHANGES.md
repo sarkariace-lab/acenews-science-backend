@@ -1,9 +1,25 @@
 # Nightly Science and subject stories
 
+## Clips that fit the story (28 December 2026)
+
+The app in the Play Store (1.11 and older) cannot be told which clip to play. It searches Pexels itself with the words in image.query, asks Pixabay when Pexels refuses, and takes clip number hash(story ID) % how many it got. Until now image.query was empty, so it searched for the name of the subject, and "Polity" brought foreign ballot boxes.
+
+factbot/clips.py makes the same searches in the nightly job. Gemini names up to three things to look for per story, sees the first pictures of the best clips of both sites and says which fit. The story then gets an ID that leads the app to exactly that clip, for example SF-20261226-8-1. No new app version is needed. Pexels allows 200 searches an hour for all phones together, so a pair that also fits on Pixabay is preferred.
+
+Order of choice: a clip about the story, then a clip of the subject that was looked at by eye (factbot/fields.py), then only good search words. No clip comes twice within 30 days if another one fits. Clips with toys, posing people or signs of other countries are left out unless the story is about them.
+
+Real recordings come from Wikimedia Commons: first the videos of the Wikipedia article, then a search. Only public domain, CC0, CC BY, CC BY-SA and GODL-India are taken, never files with an open licence question, and the credit is stored with them. They are in the field video of a story. The app of today has no code to play them, a later version can.
+
+If all Gemini models have used up their free requests, gemma-4-31b-it answers. It is slow, so it gets at most 75 minutes of a run.
+
+One run can renew the clips of a published day without touching its texts: Run workflow, tick clips_only. The old version is kept with the run for 30 days (artifact day-before). check_clips plays the part of the app and shows which clip it gets for each story. A plans/YYYY-MM-DD.json with clips chosen by hand comes first.
+
+## Before that
+
 The scheduled job now reads feeds and Wikipedia via acenews/fetch.py. It checks Firestore takedowns and source modes, extracts atomic facts in batches through the existing Gemini transport, and writes from those facts alone. Failed cards are omitted. If too few pass, the last published day remains visible. The production job no longer calls the old extractive fallback or static exam hints. The older preview helpers in factbot/ai.py are retained for backwards-compatible offline tests only. No fallback-only card can pass the Firestore writer.
 
 The policy modules in acenews/ are shared snapshots from the news backend. Use ACENEWS_POLICY as a JSON object to override thresholds, regex lists, category queries and sources by exact name. Each source supports blocked, fetch_mode (full_text, rss_summary or disabled), base_url and url. Set CONTACT_EMAIL to the monitored AceNews address. The workflow uses the existing public support inbox when the variable is absent. Keep FIREBASE_SERVICE_ACCOUNT, GEMINI_API_KEY and optional PEXELS_API_KEY in server secrets. Missing media credentials give an original category card, missing model access prevents publication.
 
-Filtered images and videos have creator and Pexels links. The shared _media_usage ledger limits reuse. Preserve visible clickable credits in the client per https://help.pexels.com/hc/en-us/articles/900005852323-How-do-I-get-unlimited-requests. The existing app can independently request videos and images. Those requests are outside the publisher.
+The pictures and clips have creator and Pexels links. Preserve visible clickable credits in the client per https://help.pexels.com/hc/en-us/articles/900005852323-How-do-I-get-unlimited-requests. The existing app can independently request videos and images. Those requests are outside the publisher.
 
 Run python -m pytest -q, then python main.py --preview with credentials for a no-write preview. Existing days require SCIENCE_BACKUP set to a secure durable export path for a forced overwrite. Automatic age-based deletion is disabled. Use the news repository takedown CLI to block a source or link across both feeds. Review output manually before monetisation.

@@ -56,7 +56,7 @@ Quotas live in `factbot/subjects.py`. `FACTS_PER_SUBJECT=N` forces N for every s
 
 | Field                 | Type            | Constraints                                                         |
 |-----------------------|-----------------|---------------------------------------------------------------------|
-| `id`                  | string          | `"SF-YYYYMMDD-N"` e.g. `"SF-20261125-1"`, N = global position       |
+| `id`                  | string          | `"SF-YYYYMMDD-N"` or `"SF-YYYYMMDD-N-M"`, N = global position. M is chosen so that the ID leads the app to the right clip (see below), so never change an ID by hand |
 | `order`               | integer         | 1..count, global display order (subjects grouped, in ring order)    |
 | `subject_order`       | integer         | 1..k, position **inside its subject** (story 1 of 3 in the ring)    |
 | `title`               | string          | Max **60 chars**                                                    |
@@ -67,7 +67,8 @@ Quotas live in `factbot/subjects.py`. `FACTS_PER_SUBJECT=N` forces N for every s
 | `source_name`         | string          | e.g. `"The Hindu"`, `"PIB"`, or `"Wikipedia"` for reference topics  |
 | `source_url`          | string          | Direct URL to the source article / Wikipedia page                   |
 | `source_published_at` | string \| null  | ISO 8601 datetime of the news article; `null` for reference topics  |
-| `image`               | dict \| null    | Optional Pexels image (see below)                                   |
+| `image`               | dict \| null    | First picture and search words of the clip (see below)              |
+| `video`               | dict \| null    | Optional real recording from Wikimedia Commons (see below)          |
 | `hi`                  | dict \| null    | Optional Hindi translation, written by another job (see below)      |
 
 Facts with `source_name = "Wikipedia"` are static exam topics (Polity, History, Geography ...).
@@ -88,17 +89,44 @@ map `Physics`/`Chemistry` to `Science` and `Health` to `Biology` when it reads t
 
 ---
 
-## Image Object (`image` field — optional)
+## Image Object (`image` field)
 
-| Field         | Type   | Description                              |
-|---------------|--------|------------------------------------------|
-| `url`         | string | Full-size Pexels photo URL               |
-| `thumb_url`   | string | Portrait thumbnail URL from Pexels       |
-| `avg_color`   | string | Hex average color, e.g. `"#3a7bd5"`     |
-| `credit_name` | string | Photographer's display name on Pexels   |
-| `credit_url`  | string | Photographer's Pexels profile URL        |
-| `provider`    | string | Always `"pexels"`                        |
-| `query`       | string | The search query used to find this image |
+| Field               | Type   | Description                                                                |
+|---------------------|--------|----------------------------------------------------------------------------|
+| `query`             | string | **The words with which the app searches Pexels and Pixabay for the clip**  |
+| `url`               | string | First picture of the chosen clip (Pexels), or a drawn picture of the field |
+| `asset_id`          | string | `"video-<Pexels ID>"` of the chosen clip                                   |
+| `credit_name`       | string | Creator's display name                                                     |
+| `credit_url`        | string | Page of the clip                                                           |
+| `source`, `provider`, `license` | string | `"pexels"`, `"pexels"`, `"Pexels License"`                     |
+| `video_url`, `video_provider`, `video_credit_name`, `video_credit_url` | string | The clip itself. The app does not read them yet |
+
+Empty fields are left out.
+
+### How the app finds its clip (1.11 and older)
+
+1. It asks Pexels: `videos/search?query=<image.query>&per_page=10&orientation=portrait`. If Pexels gives nothing or
+   refuses, it asks Pixabay: `api/videos/?q=<image.query>&per_page=10&video_type=film`.
+2. It keeps the clips of 5 to 120 seconds and takes number `(id.hashCode() and Int.MAX_VALUE) % size`.
+
+`factbot/clips.py` makes the same searches and gives the story an `id` whose hash leads to the chosen clip in both
+lists. An app that changes step 1 or 2 should play `image.video_url` instead.
+
+---
+
+## Video Object (`video` field, optional)
+
+A real recording with a free licence. The app of today does not read it. A later version can play it before the clip.
+
+| Field         | Type    | Description                                                             |
+|---------------|---------|-------------------------------------------------------------------------|
+| `source`      | string  | `"wikimedia"`                                                           |
+| `url`         | string  | VP9 file (WebM) on `upload.wikimedia.org`, at most 720p and 3 Mbit/s    |
+| `poster`      | string  | A picture of it                                                         |
+| `credit_text` | string  | **Has to be shown:** creator, licence, Wikimedia Commons                |
+| `credit_url`  | string  | Page of the file, the credit has to link to it                          |
+| `credit_name`, `license`, `license_url` | string | The parts of the credit                            |
+| `seconds`, `width`, `height` | integer | Length and size                                          |
 
 ---
 

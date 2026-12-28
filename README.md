@@ -27,7 +27,8 @@ The app shows **one story ring per subject**:
    and fills each subject's quota: best news first (capped), then evergreen topics.
 4. **Writes the cards with Gemini** in batches of 9 articles (title ≤ 60, fact ≤ 150, why-it-matters ≤ 90 chars,
    exam tags). If Gemini is down or out of quota, rule-based cards are used, so the day is never empty.
-5. **Adds a portrait image** from Pexels (tries the AI's query, then the subject's own queries).
+5. **Chooses a video clip that fits each story** on Pexels and Pixabay and gives the story an ID that leads the
+   app to exactly that clip; adds a real recording from Wikimedia Commons when there is one (`factbot/clips.py`).
 6. **Publishes** one document `science_facts/YYYY-MM-DD` with `facts[]` and a `subjects[]` ring list.
    Day documents older than 60 days are deleted.
 7. **No repeats**: a source URL used in the last 30 days is never used again.
@@ -83,9 +84,19 @@ python main.py
 
 # Rebuild a day that already exists (needed once after upgrading from the old 5-fact format)
 python main.py --force
+
+# Do the keys for Gemini, Pexels and Pixabay work?
+python main.py --check-keys
+
+# New clips for the newest published day (or --date), its texts stay; with --dry-run nothing is written
+python main.py --clips-only
+
+# Which clip does the app play for each story of that day?
+python main.py --check-clips
 ```
 
-Optional environment variables: `GEMINI_API_KEY`, `PEXELS_API_KEY`, `FIREBASE_SERVICE_ACCOUNT` (JSON text) or
+Optional environment variables: `GEMINI_API_KEY`, `PEXELS_API_KEY`, `PIXABAY_API_KEY`, `SCIENCE_BACKUP` (file for the
+old version of a day before it is changed), `FIREBASE_SERVICE_ACCOUNT` (JSON text) or
 `GOOGLE_APPLICATION_CREDENTIALS` (file path), `FIRESTORE_COLLECTION` (default `science_facts`),
 `GEMINI_MODEL`, `FACTS_PER_SUBJECT` (force the same number of facts for every subject).
 
@@ -99,7 +110,8 @@ Optional environment variables: `GEMINI_API_KEY`, `PEXELS_API_KEY`, `FIREBASE_SE
 |---|---|---|
 | `FIREBASE_SERVICE_ACCOUNT` | Full JSON credentials of a Firebase Admin service account | Firebase Console → Project Settings → Service accounts → Generate new private key. Paste the entire JSON text. |
 | `GEMINI_API_KEY` | Gemini API key for the card text | [Google AI Studio](https://aistudio.google.com/) → Get API key |
-| `PEXELS_API_KEY` | Pexels API key for portrait photos | [Pexels API](https://www.pexels.com/api/) |
+| `PEXELS_API_KEY` | Pexels API key for the clips | [Pexels API](https://www.pexels.com/api/) |
+| `PIXABAY_API_KEY` | Optional. Makes sure that the clip fits too when the app has to use Pixabay | [Pixabay API](https://pixabay.com/api/docs/) |
 
 The workflow sets `FIRESTORE_COLLECTION=science_facts` itself. Never commit the service-account JSON
 (`.gitignore` already excludes the usual file names).

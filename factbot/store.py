@@ -103,7 +103,8 @@ class FirestoreStore:
         """New clips for a published day. Nothing is written if the day has changed since load()."""
         from acenews import storage
         from . import clips
-        self._check(payload)
+        # Published pictures passed the check before, and some fields of it are no longer stored.
+        self._check(payload, [c.get("image") for c in self._read.to_dict().get("facts", [])])
         path = os.environ.get("SCIENCE_BACKUP")
         if not path:
             raise ValueError("Provide SCIENCE_BACKUP to keep the old version")
@@ -115,11 +116,12 @@ class FirestoreStore:
             option=self._db.write_option(last_update_time=self._read.update_time))
 
     @staticmethod
-    def _check(payload: dict) -> None:
+    def _check(payload: dict, published: list = ()) -> None:
         from acenews import media
         from . import clips
         for card in payload.get("facts",[]):
-            if not card.get("quality_report",{}).get("passed") or not media.valid(card.get("image")):
+            image = card.get("image")
+            if not card.get("quality_report",{}).get("passed") or not (media.valid(image) or image and image in published):
                 raise ValueError("unguarded story")
             if card.get("video") and not clips.valid_real(card["video"]):raise ValueError("unverified video")
 

@@ -394,6 +394,53 @@ def test_new_clips_for_a_published_day_leave_its_texts_alone(monkeypatch):
     assert pipeline.check_clips(Settings(), store.docs["2026-12-28"], said.append) == 1 and said[-1].startswith("1 of 1")
 
 
+class Firestore:
+    """The little of Firestore that a change to a published day needs."""
+
+    def __init__(self, days):
+        self.days, self.updates, self.exists, self.update_time = days, [], True, "t1"
+        self.reference = type("Ref", (), {"path": "science_facts/x"})()
+
+    def document(self, name):
+        self.name = name
+        return self
+
+    def get(self):
+        return self if self.name in self.days else type("Gone", (), {"exists": False})()
+
+    def to_dict(self):
+        return copy.deepcopy(self.days[self.name])
+
+    def write_option(self, last_update_time):
+        return last_update_time
+
+    def update(self, data, option):
+        self.updates.append((self.name, json.loads(json.dumps(data, default=str)), option))
+
+
+def test_a_story_can_be_taken_out_of_the_stored_day(monkeypatch, tmp_path):
+    stock = sites(pixabay_key="")
+    monkeypatch.setattr(K, "Sites", lambda *keys: stock)
+    monkeypatch.setattr(pipeline, "ROOT", tmp_path)
+    monkeypatch.setenv("SCIENCE_BACKUP", str(tmp_path / "before.jsonl"))
+    (tmp_path / "plans").mkdir()
+    (tmp_path / "plans" / "2026-12-28.json").write_text('{"1": {"drop": "it says the opposite of the source"}}')
+    payload = day(card(1, "Boy tests positive", subject="Biology"), card(2, "Whale numbers grow"))
+    K.attach(payload, stock, model([["whale swimming"]] * 2, ["whale"]), PICTURE)
+    stored = K.slim(payload)
+    store = FirestoreStore.__new__(FirestoreStore)
+    store._col = store._db = Firestore({"2026-12-28": stored})
+    pipeline.remake_clips(Settings(), store, "2026-12-28")
+    (name, data, option), = store._db.updates
+    assert name == "2026-12-28" and option == "t1" and data["count"] == 1
+    assert data["facts"] == [json.loads(json.dumps({**stored["facts"][1], "subject_order": 1}))]
+    assert "Boy tests positive" in (tmp_path / "before.jsonl").read_text()
+    # a picture that nobody has checked is refused
+    payload["facts"][1]["image"] = {**stored["facts"][1]["image"], "url": "https://evil.example/a.jpg"}
+    with pytest.raises(ValueError):
+        store.save_clips("2026-12-28", payload)
+
+
 def test_clips_chosen_by_hand_come_first():
     payload = day(card(1, "Whale numbers grow"), card(2, "Panel formed", subject="Polity"))
     plan = {"1": {"query": "ocean aerial", "clip": 7, "pixabay": [6, 9]}}

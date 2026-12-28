@@ -190,3 +190,8 @@ def test_the_better_models_read_first(monkeypatch):
         send(careful=True)
     # busy twice in a row: both are left alone
     assert asked == [ai.CAREFUL, ai.RESERVE, "gemini-3.5-flash-lite"] * 2 + ["gemini-3.5-flash-lite"]
+    # also when the light models are used up: a silent model would cost 90 seconds each time
+    answers.update({"gemini-3.5-flash-lite": False, ai.RESERVE: True})
+    asked.clear()
+    send()
+    assert ai.CAREFUL not in asked and asked[-1] == ai.RESERVE

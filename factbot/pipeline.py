@@ -1,16 +1,19 @@
 """The daily job: fetch news + evergreen topics -> pick per subject -> enrich -> save."""
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timezone
+from functools import partial
 
 import requests
 
-from . import ai, evergreen
+from . import ai, clips, evergreen
 from . import guarded
-from .config import Settings, load_sources
+from .config import ROOT, Settings, load_sources
 from .ranker import Candidate, select_by_subject
 from .sources import Article, fetch_all, fetch_body, make_session
+from .store import urls_of
 from .subjects import SUBJECT_BY_NAME, SUBJECT_NAMES, SUBJECT_ORDER, news_caps, quotas
 
 log = logging.getLogger(__name__)
@@ -133,6 +136,41 @@ def build_payload(
     }
 
 
+def choose_clips(settings: Settings, payload: dict, used: set[str], plan: dict | None = None) -> dict[str, int]:
+    sites = clips.Sites(settings.pexels_api_key, settings.pixabay_api_key)
+    with requests.Session() as transport:
+        ask = partial(guarded.generate, settings, transport) if settings.gemini_api_key else None
+        return clips.attach(payload, sites, ask, used=used, plan=plan)
+
+
+def remake_clips(settings: Settings, store, day: str, save: bool = True) -> dict | None:
+    """New clips for a published day; its texts stay. Clips chosen by hand in plans/DAY.json come first."""
+    payload = store.load(day)
+    if not payload or not payload.get("facts"):
+        log.error("%s has no stories", day)
+        return None
+    file = ROOT / "plans" / f"{day}.json"
+    plan = json.loads(file.read_text(encoding="utf-8")) if file.exists() else None
+    choose_clips(settings, payload, clips.clips_of(store.recent_facts(day, settings.dedupe_days)), plan)
+    if save:
+        store.save_clips(day, payload)
+        log.info("saved the clips of %s", day)
+    return payload
+
+
+def check_clips(settings: Settings, payload: dict, say=print) -> int:
+    """Plays the part of the app: how many stories lead it to the clip that was chosen for them?"""
+    sites, right = clips.Sites(settings.pexels_api_key, settings.pixabay_api_key), 0
+    for card in payload["facts"]:
+        clip = clips.shown(card, sites)
+        same = bool(clip) and card["image"].get("asset_id") == "video-" + clip.uid
+        right += same
+        say(f"{'ok   ' if same else 'OTHER'} {card['subject']:<12}{card['title'][:44]:<46}"
+            f"{card['image'].get('query') or '-':<28}{clip.words[:60] if clip else 'no clip'}")
+    say(f"{right} of {len(payload['facts'])} stories lead to their clip")
+    return right
+
+
 def run(
     settings: Settings,
     store,
@@ -149,7 +187,8 @@ def run(
     session = session or crawl
     articles = [a for a in fetch_all(sources, session, settings.request_timeout, settings.max_age_days) if guarded.allowed(blocks,a)]
     log.info("fetched %d fresh news articles in total", len(articles))
-    seen = store.recent_urls(day, settings.dedupe_days)
+    recent = store.recent_facts(day, settings.dedupe_days)
+    seen = urls_of(recent)
 
     # Evergreen topics (Polity, History, Geography...) so every subject has stories every day.
     try:
@@ -175,7 +214,7 @@ def run(
     if payload is None:
         return None
 
-    guarded.attach(payload,db)
+    choose_clips(settings, payload, clips.clips_of(recent))
     if db:
         current=guarded.S.blocklist(db)
         if any(guarded.S.blocked(current,c["source_url"],c["source_name"]) for c in payload["facts"]):

@@ -1,6 +1,7 @@
 """Where finished days are saved. Firestore in production, memory for tests."""
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -18,10 +19,22 @@ class MemoryStore:
         # Support both old is_active and new status field
         return bool(doc.get("is_active") or doc.get("status") == "published")
 
+    def recent_facts(self, day: str, days: int) -> list[dict]:
+        return _facts_from(self.docs.get(_shift(day, -i)) for i in range(1, days + 1))
+
     def recent_urls(self, day: str, days: int) -> set[str]:
-        return _urls_from(self.docs.get(_shift(day, -i)) for i in range(1, days + 1))
+        return urls_of(self.recent_facts(day, days))
 
     def save(self, day: str, payload: dict) -> None:
+        self.docs[day] = payload
+
+    def latest(self) -> str | None:
+        return max((d for d in self.docs if self.exists(d)), default=None)
+
+    def load(self, day: str) -> dict | None:
+        return copy.deepcopy(self.docs.get(day))
+
+    def save_clips(self, day: str, payload: dict) -> None:
         self.docs[day] = payload
 
     def cleanup_old_docs(self, day: str, keep_days: int = 60) -> None:
@@ -70,15 +83,50 @@ class FirestoreStore:
         data = self._get(day)
         return bool(data and (data.get("is_active") or data.get("status") == "published"))
 
-    def recent_urls(self, day: str, days: int) -> set[str]:
-        return _urls_from(self._get(_shift(day, -i)) for i in range(1, days + 1))
+    def recent_facts(self, day: str, days: int) -> list[dict]:
+        """The stories of the last days. Each day is read once: every read costs a download."""
+        return _facts_from(self._get(_shift(day, -i)) for i in range(1, days + 1))
 
-    def save(self, day: str, payload: dict) -> None:
-        from acenews import media,storage
+    def recent_urls(self, day: str, days: int) -> set[str]:
+        return urls_of(self.recent_facts(day, days))
+
+    def latest(self) -> str | None:
+        """The day that the app shows when today has no stories yet."""
+        newest = self._col.where("status", "==", "published").order_by("date", direction="DESCENDING").limit(1)
+        return next((snap.id for snap in newest.stream()), None)
+
+    def load(self, day: str) -> dict | None:
+        self._read = self._col.document(day).get()
+        return self._read.to_dict() if self._read.exists else None
+
+    def save_clips(self, day: str, payload: dict) -> None:
+        """New clips for a published day. Nothing is written if the day has changed since load()."""
+        from acenews import storage
+        from . import clips
+        self._check(payload)
+        path = os.environ.get("SCIENCE_BACKUP")
+        if not path:
+            raise ValueError("Provide SCIENCE_BACKUP to keep the old version")
+        storage.backup(path, [self._read])
+        new = clips.slim(payload)
+        self._col.document(day).update(
+            {"facts": new["facts"], "subjects": new["subjects"], "clips_at": datetime.now(timezone.utc)},
+            option=self._db.write_option(last_update_time=self._read.update_time))
+
+    @staticmethod
+    def _check(payload: dict) -> None:
+        from acenews import media
+        from . import clips
         for card in payload.get("facts",[]):
             if not card.get("quality_report",{}).get("passed") or not media.valid(card.get("image")):
                 raise ValueError("unguarded story")
-            if card.get("video") and not media.valid(card["video"]):raise ValueError("unverified video")
+            if card.get("video") and not clips.valid_real(card["video"]):raise ValueError("unverified video")
+
+    def save(self, day: str, payload: dict) -> None:
+        from acenews import storage
+        from . import clips
+        self._check(payload)
+        payload = clips.slim(payload)
         ref=self._col.document(day)
         old=ref.get()
         if old.exists:
@@ -124,10 +172,9 @@ def _is_date_key(key: str) -> bool:
         return False
 
 
-def _urls_from(docs) -> set[str]:
-    urls: set[str] = set()
-    for doc in docs:
-        for fact in (doc or {}).get("facts", []):
-            if fact.get("source_url"):
-                urls.add(fact["source_url"])
-    return urls
+def _facts_from(docs) -> list[dict]:
+    return [fact for doc in docs for fact in (doc or {}).get("facts", [])]
+
+
+def urls_of(facts) -> set[str]:
+    return {fact["source_url"] for fact in facts if fact.get("source_url")}

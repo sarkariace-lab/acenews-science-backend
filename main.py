@@ -6,6 +6,9 @@
   python main.py --force          # rebuild even if today's document already exists
   python main.py --check-sources  # test every RSS feed in sources.json + sources_subjects.json
   python main.py --check-topics   # test every Wikipedia title in topics.json (takes a minute or two)
+  python main.py --check-keys     # one small request to Gemini, Pexels and Pixabay: do their keys work?
+  python main.py --clips-only     # new clips for the newest published day (or --date), texts stay as they are
+  python main.py --check-clips    # searches as the app does: which clip does it play for each story?
 """
 from __future__ import annotations
 
@@ -15,7 +18,7 @@ import logging
 import sys
 from datetime import datetime
 
-from factbot import evergreen, pipeline
+from factbot import ai, evergreen, keys, pipeline
 from factbot.config import IST, load_settings, load_sources
 from factbot.preview import format_preview
 from factbot.sources import check_sources, make_session
@@ -30,6 +33,9 @@ def main() -> int:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--check-sources", action="store_true")
     parser.add_argument("--check-topics", action="store_true")
+    parser.add_argument("--check-keys", action="store_true")
+    parser.add_argument("--clips-only", action="store_true")
+    parser.add_argument("--check-clips", action="store_true")
     parser.add_argument("--date", help="YYYY-MM-DD (defaults to today in IST)")
     args = parser.parse_args()
 
@@ -40,9 +46,24 @@ def main() -> int:
         check_sources(load_sources(), make_session(), settings.request_timeout)
         return 0
 
+    if args.check_keys:
+        return 1 if keys.check(settings) else 0
+
     if args.check_topics:
         bad = evergreen.check_topics(make_session(), settings.request_timeout)
         return 1 if bad else 0
+
+    if args.clips_only or args.check_clips:
+        store = FirestoreStore(settings.collection)
+        day = args.date or store.latest()
+        if args.clips_only:
+            payload = pipeline.remake_clips(settings, store, day, save=not args.dry_run)
+        else:
+            payload = store.load(day)
+        if not payload:
+            return 1
+        pipeline.check_clips(settings, payload)
+        return 0
 
     day = args.date or datetime.now(IST).date().isoformat()
     offline = args.dry_run or args.preview          # --preview never touches Firestore either
@@ -51,6 +72,9 @@ def main() -> int:
     result = pipeline.run(settings, store, day, force=args.force)
     if result is None:
         logging.error("run failed: no facts published for %s", day)
+        if ai.problem:
+            # GitHub shows this line on top of the page of the run.
+            print(f"::error title=Gemini refused the request::{ai.problem}")
         return 1  # non-zero exit makes the GitHub Action fail and email you
     if args.preview:
         print(format_preview(result))

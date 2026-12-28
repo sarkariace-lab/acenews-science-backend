@@ -30,7 +30,8 @@ class Settings:
     collection: str = "science_facts"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.8-flash"
-    pexels_api_key: str = ""        # Pexels API key for image fetching
+    pexels_api_key: str = ""        # the clips behind the stories, see clips.py
+    pixabay_api_key: str = ""       # optional: the app asks Pixabay when Pexels does not answer
 
 
 def load_settings() -> Settings:
@@ -40,6 +41,7 @@ def load_settings() -> Settings:
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip(),
         pexels_api_key=os.getenv("PEXELS_API_KEY", "").strip(),
+        pixabay_api_key=os.getenv("PIXABAY_API_KEY", "").strip(),
     )
 
 

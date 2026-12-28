@@ -20,6 +20,18 @@ on:
         description: "Dry run: build and log, do not write to Firestore"
         type: boolean
         default: false
+      check_keys:
+        description: "Only test whether the Gemini, Pexels and Pixabay keys work"
+        type: boolean
+        default: false
+      clips_only:
+        description: "Only choose new clips for a published day (empty date = the newest); its texts stay"
+        type: boolean
+        default: false
+      check_clips:
+        description: "Only show which clip the app plays for each story of a published day"
+        type: boolean
+        default: false
       gate_samples:
         description: "Also log one refused phrase per story-gate reason (diagnosis)"
         type: boolean
@@ -36,7 +48,7 @@ permissions:
 jobs:
   publish-science-facts:
     runs-on: ubuntu-latest
-    timeout-minutes: 50   # more candidates, and waits when Gemini is busy
+    timeout-minutes: 120  # waits when Gemini is busy, up to 75 of them for the slow reserve model
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -60,13 +72,27 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          SCIENCE_BACKUP: ${{ runner.temp }}/day-before.jsonl   # what a published day was before a change
           # Manual-run inputs go through env vars, never straight into the shell command.
           INPUT_FORCE: ${{ github.event.inputs.force }}
           INPUT_DATE: ${{ github.event.inputs.date }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          INPUT_CHECK_KEYS: ${{ github.event.inputs.check_keys }}
+          INPUT_CLIPS_ONLY: ${{ github.event.inputs.clips_only }}
+          INPUT_CHECK_CLIPS: ${{ github.event.inputs.check_clips }}
           STORY_GATE_SAMPLES: ${{ github.event.inputs.gate_samples == 'true' && '1' || '' }}
         run: |
           ARGS=()
+          if [ "$INPUT_CHECK_KEYS" = "true" ]; then
+            ARGS+=(--check-keys)
+          fi
+          if [ "$INPUT_CLIPS_ONLY" = "true" ]; then
+            ARGS+=(--clips-only)
+          fi
+          if [ "$INPUT_CHECK_CLIPS" = "true" ]; then
+            ARGS+=(--check-clips)
+          fi
           if [ "$INPUT_FORCE" = "true" ]; then
             ARGS+=(--force)
           fi
@@ -81,3 +107,25 @@ jobs:
             ARGS+=(--date "$INPUT_DATE")
           fi
           python main.py "${ARGS[@]}"
+
+      - name: Keep the old version of a changed day
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: day-before
+          path: ${{ runner.temp }}/day-before.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
+
+  stay-on-time:
+    # GitHub switches the timetable of a public repository off after 60 days without a commit.
+    # Switching the workflow on again counts as a sign of life.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}

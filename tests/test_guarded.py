@@ -2,6 +2,8 @@ from factbot import guarded as G
 from types import SimpleNamespace as Obj
 from unittest.mock import Mock
 
+import pytest
+
 
 def test_card():
     pool = [
@@ -39,22 +41,6 @@ def test_card():
     assert G.rewrite(pool, ["Upgrade and Unlock Premium Stories"], ask) == [None]
 
 
-def test_media(monkeypatch):
-    monkeypatch.delenv("PEXELS_API_KEY", raising=False)
-    payload = dict(
-        facts=[
-            dict(
-                id="A", subject="Science", quality_report={"passed": True, "checks": {}}
-            )
-        ],
-        subjects=[dict(name="Science")],
-    )
-    G.attach(payload, None)
-    assert payload["facts"][0]["video"] is None
-    assert G.M.valid(payload["facts"][0]["image"])
-    assert payload["subjects"][0]["cover_url"] == payload["facts"][0]["image"]["url"]
-
-
 def test_registry(monkeypatch):
     monkeypatch.setenv("CONTACT_EMAIL", "fixture@example.org")
     db, blocks, cfg, sources, c = G.prepare(
@@ -82,13 +68,14 @@ def test_daily_run_is_guarded(monkeypatch):
     monkeypatch.setattr(pipeline,"fetch_all",lambda *a:[])
     story=Article("Island lab announces annual survey","https://en.wikipedia.org/wiki/Example","A synthetic research team observed several reefs and reported lower pollution after reviewing the results in May.",None,"Wikipedia",1.0,subject="Science",evergreen=True)
     monkeypatch.setattr(pipeline.evergreen,"fetch_evergreen",lambda *a,**kw:[story])
-    ask=Mock(side_effect=[{0:{"facts":dict(who=["Island Centre"],what=["reef research","lower pollution"],where=["western coast"],when=["May"],numbers=[],named_entities=[])}},{0:dict(title="May reef survey finds cleaner waters",fact="Pollution levels fell near reefs on the western coast.",why_it_matters="")}])
+    ask=Mock(side_effect=[{0:{"facts":dict(who=["Island Centre"],what=["reef research","lower pollution"],where=["western coast"],when=["May"],numbers=[],named_entities=[])}},{0:dict(title="May reef survey finds cleaner waters",fact="Pollution levels fell near reefs on the western coast.",why_it_matters="")},{}])
     monkeypatch.setattr(G,"generate",ask)
     store=MemoryStore()
     payload=pipeline.run(Settings(min_facts=1,gemini_api_key="fixture"),store,"2026-11-11")
     assert payload and store.exists("2026-11-11")
     assert payload["facts"][0]["image"]["source"]=="generated"
     assert payload["facts"][0]["image"]["video_url"] is None
+    assert payload["facts"][0]["image"]["query"] == "laboratory chemistry"  # without a key the app still gets good words
     assert payload["facts"][0]["quality_report"]["passed"]
 
 def test_takedown_applies_across_source_sections():
@@ -214,3 +201,63 @@ def test_a_built_title_must_start_with_a_name():
     assert G.rewrite(pool, raw, ask) == [None]
     from acenews import editor as E  # without the check this built title would be published
     assert E.template(f, E.Guard(pool[0].article.title, raw[0]), 60).startswith("applicants")
+
+
+def test_the_reserve_model_answers_when_the_others_are_used_up(monkeypatch):
+    from factbot import ai
+    now = [1000.0]
+    monkeypatch.setattr(ai.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(ai.time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
+    monkeypatch.setattr(ai, "_working", None)
+    monkeypatch.setattr(ai, "_minute", [])
+    monkeypatch.setattr(ai, "_spent", 0.0)
+    asked = []
+
+    class Reply:
+        text = ""
+
+        def __init__(self, status, data=None):
+            self.status_code, self.data, self.ok = status, data, status == 200
+
+        def json(self):
+            return self.data
+
+    class Session:
+        answers = [503, 200, 200, 200]
+
+        def post(self, url, timeout, json, headers):
+            if ai.RESERVE not in url:
+                return Reply(429)
+            asked.append((now[0], json))
+            now[0] += 100
+            status = self.answers.pop(0) if self.answers else 503
+            return Reply(status, {"candidates": [{"content": {"parts": [
+                {"text": "thinking", "thought": True}, {"text": '[{"id": 1}]'}]}}]})
+
+    settings = Obj(gemini_model="model-a", gemini_api_key="test")
+    ask = lambda text, **more: ai.send_payload({"contents": [{"parts": [{"text": text}]}],          # noqa: E731
+                                                "generationConfig": {"temperature": 0.2, **more}}, settings, Session())
+    assert ask("hello", mediaResolution="MEDIA_RESOLUTION_LOW") == [{"id": 1}] and len(asked) == 2
+    config = asked[-1][1]["generationConfig"]
+    assert config["thinkingConfig"] == {"thinkingLevel": "minimal"} and "mediaResolution" not in config
+    # two long questions do not reach it within the same minute
+    before = len(asked)
+    ask("x" * 40000), ask("y" * 40000)
+    assert asked[before + 1][0] - asked[before][0] >= 61
+    # a question that is too long for it is not sent, and at some time the run has to end
+    with pytest.raises(RuntimeError):
+        ask("z" * 80000)
+    monkeypatch.setattr(ai, "_spent", ai.RESERVE_BUDGET + 1.0)
+    count = len(asked)
+    with pytest.raises(RuntimeError):
+        ask("hello")
+    assert len(asked) == count
+
+
+def test_pictures_go_with_the_question(monkeypatch):
+    sent = []
+    monkeypatch.setattr(G.ai, "send_payload", lambda payload, settings, session: sent.append(payload) or [{"id": 0}])
+    assert G.generate(None, None, "Which?", [{"id": 0}], parts=[{"text": "Clip 1"}, {"inline_data": {}}]) == {0: {"id": 0}}
+    assert len(sent[0]["contents"][0]["parts"]) == 3 and sent[0]["generationConfig"]["mediaResolution"] == "MEDIA_RESOLUTION_LOW"
+    G.generate(None, None, "Which?", [{"id": 0}])
+    assert "mediaResolution" not in sent[1]["generationConfig"]

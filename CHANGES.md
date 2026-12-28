@@ -1,5 +1,17 @@
 # Nightly Science and subject stories
 
+## Every story is compared with its source (28 December 2026)
+
+On 28 December a story said the opposite of its source: a negative virus test had become a positive one, and the minister who announced it had become the patient. Stories are written from a list of short facts, so that no sentence of the source is copied, and such a list loses who did what.
+
+factbot/proofread.py now takes the last look. A model gets the source next to the story, names the words that prove the fact, corrects what is wrong or unclear, and answers with the whole story. Local checks then look at the answer: the proof has to be in the source, numbers and names too, the text must not be copied, and it has to fit the card. An answer that fails goes back once with the reason. Only a story that is known to be wrong and could not be corrected is taken out; spare stories take its place. Without any answer the story stays as it was.
+
+The comparison needs a good reader, so it asks gemini-3.8-flash first (20 free answers a day, which the other steps no longer use up), then gemma-4-31b-it, then the light models.
+
+Two old checks had made stories vague. The title of a Wikipedia article counted as a headline that must not be repeated, so the story could not say its subject and spoke of "this organization". And a single term in quotation marks counted as a quotation. Both are allowed now.
+
+A published day can be compared again: Run workflow, tick check_texts (with dry_run nothing is written). Corrections by hand go into plans/YYYY-MM-DD.json, for example {"7": {"title": "...", "fact": "...", "why_it_matters": "..."}, "16": {"drop": "the reason"}}, and are published with clips_only. The number is the order of the story.
+
 ## Clips that fit the story (28 December 2026)
 
 The app in the Play Store (1.11 and older) cannot be told which clip to play. It searches Pexels itself with the words in image.query, asks Pixabay when Pexels refuses, and takes clip number hash(story ID) % how many it got. Until now image.query was empty, so it searched for the name of the subject, and "Polity" brought foreign ballot boxes.

@@ -248,6 +248,11 @@ def test_without_a_model_the_words_decide_and_nothing_silly_is_shown():
     story = "Hungary buys toys. The parliament in Budapest agreed."
     clip = K.Clip("pexels", "1", "hungarian parliament budapest", "", "", "")
     assert K.barred(clip, "Indian parliament meets") and not K.barred(clip, story + " Hungarian")
+    # another country is no picture of an Indian place, but a story about China may show China
+    temple = K.Clip("pexels", "1", "rainy day at traditional nepalese temple", "", "", "")
+    assert K.elsewhere(temple, "New Year crowds at the temple of Puri") and not K.elsewhere(temple, "Nepal opens a temple")
+    skyline = K.Clip("pexels", "2", "shanghai skyline china", "", "", "")
+    assert K.elsewhere(skyline, "Chinese probe for Jupiter") and not K.elsewhere(skyline, "Chinese lab in Shanghai")
 
 
 def test_a_story_without_a_fitting_clip_gets_one_of_its_subject():

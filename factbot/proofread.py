@@ -57,6 +57,7 @@ usable: false only if the source has no concrete fact for these students."""
 RETRY = """
 You have answered before, and a program refused the answer for the reason in 'refused'. Repair exactly that."""
 
+NOTHING = {"", "none", "nothing", "no", "n a", "na", "no problem", "no problems", "empty", "ok", "correct", "right"}
 _WORDS = {w: n for n, w in enumerate(
     "two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
     "seventeen eighteen nineteen twenty".split(), 2)}
@@ -172,6 +173,8 @@ def compare(cards: list[dict | None], sources: list[dict], ask) -> list[dict | N
                     cards[i] = None
                     counts["taken out"] += 1
                     continue
+                if E.norm(answer["problem"]) in NOTHING:
+                    answer["problem"] = ""
                 if answer["problem"]:
                     wrong[i] = answer["problem"]
                 why = refusal(answer, texts[i], guards[i], days[i])

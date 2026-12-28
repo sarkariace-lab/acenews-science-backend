@@ -20,7 +20,7 @@ from collections import Counter
 lost = Counter()
 for c in cards:
     a = found.get(c["source_url"])
-    texts.append(G.source_of(a, G.article_text(a, crawl, configs, lost)) if a else G.source_again(c, crawl, configs))
+    texts.append(G.source_of(a, G.with_headline(a, G.article_text(a, crawl, configs, lost))) if a else G.source_again(c, crawl, configs))
     print(c["order"], c["source_name"], "feed" if a else "-", len(texts[-1]["text"] or ""))
 cards.append({**WRONG, "order": 99, "subject": "Biology"})
 texts.append({"text": SOURCE, "guard": E.Guard("Boy from Rampur tests negative for river virus", SOURCE), "published": "2026-12-28T04:28:43+00:00"})

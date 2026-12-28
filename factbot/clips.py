@@ -348,8 +348,10 @@ scenes: {SCENES} searches for a stock video site, 2 or 3 simple English words ea
 picture of what the story is about, the last a wider one of its field. Name what a camera can film: a place,
 animal, plant, machine, building, material, landscape or work. The site knows no laws, commissions, schemes,
 missions or names of persons, so turn these into a picture: a tax rule into 'indian rupee notes', a judgment into
-'judge gavel', a satellite into 'satellite orbiting earth', a farm scheme into 'indian farmer field'. Say 'india'
-or 'indian' when the scene should look Indian. Each search must be different.
+'judge gavel', a satellite into 'satellite orbiting earth', a farm scheme into 'indian farmer field', digital money
+into 'mobile payment', a proof into 'mathematics formula'. Say 'india' or 'indian' when the scene should look Indian,
+and the state when the place matters: 'kerala forest', 'odisha temple', 'rajasthan desert'. Space and physics are
+shown by animations: 'black hole', 'galaxy stars', 'jupiter planet'. Each search must be different.
 real: up to 2 searches for Wikimedia Commons, which keeps real recordings: the proper name of the thing, place,
 species, mission, person or event that the story is about, 1 to 4 words. Empty when nothing of it was ever filmed."""
 
@@ -359,7 +361,7 @@ it. You see the first picture of the clips and the words of the site, for the re
 For every story give the numbers of all its clips that fit, the best first, in the list where they stand.
 A clip fits when it shows the thing, place, animal, material or work that the story is about, or else plainly the
 field of the story, and a student would agree. It does not fit when it shows
-- a flag, money, a building, a uniform or a street of a country that the story is not about,
+- a flag, money, a building, a temple, a uniform or a street of a country that the story is not about,
 - a person who poses or looks into the camera, children, a celebration,
 - a toy, a cartoon, a product, a brand,
 - writing that can be read and names something else, such as COVID-19 on a phone in a story about payments,

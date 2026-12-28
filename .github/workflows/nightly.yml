@@ -114,7 +114,7 @@ jobs:
             fi
             ARGS+=(--date "$INPUT_DATE")
           fi
-          python try_proofread.py
+          if [ "$INPUT_CHECK_CLIPS" = "true" ]; then python try_clips.py; else python try_proofread.py; fi
 
       - name: Keep the old version of a changed day
         if: always()

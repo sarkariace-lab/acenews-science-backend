@@ -24,7 +24,13 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:ge
 
 # Tried in order after settings.gemini_model. Check https://ai.google.dev/gemini-api/docs/models
 # once in a while and update this list.
-MODEL_FALLBACKS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"]
+MODEL_FALLBACKS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
+# The last resort when the free requests of the others are used up. It has a quota of its own, but it
+# needs a minute or two for an answer, is often busy, and takes 16,000 tokens of input a minute.
+RESERVE = "gemma-4-31b-it"
+RESERVE_TOKENS = 15000
+RESERVE_TIMEOUT = 300
+RESERVE_PAUSES = (0, 3, 5, 10, 15, 30, 30)
 GEMINI_TIMEOUT = 90  # seconds per model attempt
 GEMINI_BATCH = 9     # articles per Gemini request (a full day is ~30 articles -> several requests)
 GEMINI_PAUSE = 2.0   # seconds between batches, keeps free-tier rate limits happy
@@ -402,8 +408,52 @@ def refusal(resp) -> str:
     return _KEY.sub("<key>", " ".join(text.split()))[:220]
 
 
+_minute: list[tuple[float, int]] = []     # when the reserve model read how many tokens
+
+
+def _tokens(payload) -> int:
+    """About how many tokens a request has: a picture counts 258, text a quarter of its letters."""
+    parts = [p for c in payload.get("contents") or [] for p in c.get("parts") or []]
+    pictures = sum("inline_data" in p for p in parts)
+    return 258 * pictures + sum(len(p.get("text", "")) for p in parts) // 4 + 300
+
+
+def _ask_reserve(payload, settings, session):
+    """The answer of the reserve model, or None."""
+    need = _tokens(payload)
+    if need > RESERVE_TOKENS:
+        return None
+    config = dict(payload.get("generationConfig") or {}, thinkingConfig={"thinkingLevel": "minimal"},
+                  maxOutputTokens=16384)
+    for pause in RESERVE_PAUSES:
+        now = time.monotonic()
+        _minute[:] = [(when, n) for when, n in _minute if when > now - 61]
+        full = sum(n for _, n in _minute) + need > RESERVE_TOKENS
+        time.sleep(max(pause, _minute[-1][0] + 61 - now if full and _minute else 0))
+        began = time.monotonic()
+        try:
+            resp = session.post(GEMINI_URL.format(model=RESERVE), timeout=RESERVE_TIMEOUT, json={
+                **payload, "generationConfig": config},
+                headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"})
+        except requests.exceptions.Timeout:
+            log.warning("Reserve model timed out after %ss", RESERVE_TIMEOUT)
+            continue
+        if resp.status_code != 503:           # a busy model has read nothing
+            _minute.append((began, need))
+        if resp.ok:
+            log.info("Gemini model used: %s (reserve), %.0fs", RESERVE, time.monotonic() - began)
+            return resp
+        log.warning("Reserve model unavailable (HTTP %s)", resp.status_code)
+        if resp.status_code not in (429, 500, 502, 503, 504):
+            return None
+    return None
+
+
+problem = ""      # Google's reason for the last refusal; main.py shows it on the page of the run
+
+
 def send_payload(payload,settings,session):
-    global _working
+    global _working, problem
     # Google retires models often. If a model is gone (404) or out of quota (429),
     # quietly try the next one instead of failing the whole day.
     skipped: list[str] = []
@@ -425,14 +475,17 @@ def send_payload(payload,settings,session):
             log.warning("Gemini model %s unavailable (HTTP %s), trying next", model, resp.status_code)
             continue
         if not resp.ok:  # show Google's reason (bad key, bad request...)
-            raise RuntimeError(f"Gemini HTTP {resp.status_code} on {model}: {refusal(resp)}")
+            problem = refusal(resp)
+            raise RuntimeError(f"Gemini HTTP {resp.status_code} on {model}: {problem}")
         log.info("Gemini model used: %s", model)
         _working = model
         break
     else:
-        raise RuntimeError("No Gemini model worked: " + ", ".join(skipped))
-    text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-    data = json.loads(text)
+        resp = _ask_reserve(payload, settings, session)
+        if resp is None:
+            raise RuntimeError("No Gemini model worked: " + ", ".join(skipped))
+    parts = resp.json()["candidates"][0]["content"]["parts"]
+    data = json.loads("".join(p.get("text", "") for p in parts if not p.get("thought")))
     if not isinstance(data, list):
         raise ValueError("Gemini did not return a JSON array")
     return data

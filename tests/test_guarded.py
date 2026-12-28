@@ -39,22 +39,6 @@ def test_card():
     assert G.rewrite(pool, ["Upgrade and Unlock Premium Stories"], ask) == [None]
 
 
-def test_media(monkeypatch):
-    monkeypatch.delenv("PEXELS_API_KEY", raising=False)
-    payload = dict(
-        facts=[
-            dict(
-                id="A", subject="Science", quality_report={"passed": True, "checks": {}}
-            )
-        ],
-        subjects=[dict(name="Science")],
-    )
-    G.attach(payload, None)
-    assert payload["facts"][0]["video"] is None
-    assert G.M.valid(payload["facts"][0]["image"])
-    assert payload["subjects"][0]["cover_url"] == payload["facts"][0]["image"]["url"]
-
-
 def test_registry(monkeypatch):
     monkeypatch.setenv("CONTACT_EMAIL", "fixture@example.org")
     db, blocks, cfg, sources, c = G.prepare(
@@ -82,13 +66,14 @@ def test_daily_run_is_guarded(monkeypatch):
     monkeypatch.setattr(pipeline,"fetch_all",lambda *a:[])
     story=Article("Island lab announces annual survey","https://en.wikipedia.org/wiki/Example","A synthetic research team observed several reefs and reported lower pollution after reviewing the results in May.",None,"Wikipedia",1.0,subject="Science",evergreen=True)
     monkeypatch.setattr(pipeline.evergreen,"fetch_evergreen",lambda *a,**kw:[story])
-    ask=Mock(side_effect=[{0:{"facts":dict(who=["Island Centre"],what=["reef research","lower pollution"],where=["western coast"],when=["May"],numbers=[],named_entities=[])}},{0:dict(title="May reef survey finds cleaner waters",fact="Pollution levels fell near reefs on the western coast.",why_it_matters="")}])
+    ask=Mock(side_effect=[{0:{"facts":dict(who=["Island Centre"],what=["reef research","lower pollution"],where=["western coast"],when=["May"],numbers=[],named_entities=[])}},{0:dict(title="May reef survey finds cleaner waters",fact="Pollution levels fell near reefs on the western coast.",why_it_matters="")},{}])
     monkeypatch.setattr(G,"generate",ask)
     store=MemoryStore()
     payload=pipeline.run(Settings(min_facts=1,gemini_api_key="fixture"),store,"2026-11-11")
     assert payload and store.exists("2026-11-11")
     assert payload["facts"][0]["image"]["source"]=="generated"
     assert payload["facts"][0]["image"]["video_url"] is None
+    assert payload["facts"][0]["image"]["query"] == "laboratory chemistry"  # without a key the app still gets good words
     assert payload["facts"][0]["quality_report"]["passed"]
 
 def test_takedown_applies_across_source_sections():

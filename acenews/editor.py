@@ -59,9 +59,6 @@ def runs(seq, n):
     return (tuple(seq[i : i + n]) for i in range(len(seq) - n + 1))
 
 
-SMALL = {"the", "of", "and", "in", "for", "to", "a", "an", "on", "at", "by", "s"}
-
-
 class Guard:
     def __init__(self, title, source):
         self.title = norm(title)
@@ -71,19 +68,17 @@ class Guard:
         for part in (source, title):
             tokens = words(part)
             lower = [w.casefold() for w in tokens]
-            # A name or a term in quotation marks ("dark energy") is no quotation.
             self.quotes.extend(
-                norm(q) for q in re.findall(r'["“‘](.+?)["”’]', part) if len(words(q)) > 3
+                norm(q) for q in re.findall(r'["“‘](.+?)["”’]', part) if norm(q)
             )
             self.quotes.extend(
-                norm(q) for q in re.findall(r"(?<!\w)'([^']+)'", part) if len(words(q)) > 3
+                norm(q) for q in re.findall(r"(?<!\w)'([^']+)'", part) if norm(q)
             )
             for n, store in ((4, self.four), (5, self.bad)):
                 for i, seq in enumerate(runs(lower, n)):
-                    # Names cannot be said in other words: "the Supreme Court of India".
-                    names = [t[0].isupper() or t[0].isdigit() for t in tokens[i : i + n]]
-                    if sum(names) < 3 and not (
-                        sum(names) == 2 and all(k or w in SMALL for k, w in zip(names, seq))
+                    if (
+                        sum(t[0].isupper() or t[0].isdigit() for t in tokens[i : i + n])
+                        < 3
                     ):
                         store.add(seq)
 

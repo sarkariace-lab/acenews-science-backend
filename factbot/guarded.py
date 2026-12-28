@@ -8,6 +8,7 @@ from acenews import editor as E, config as C, media as M, storage as S
 from acenews.fetch import Crawler, clean, page_text
 from . import ai, evergreen, proofread
 from .sources import Article
+from .wording import StoryGuard
 import requests
 
 log = logging.getLogger(__name__)
@@ -150,7 +151,7 @@ def generate(settings, session, prompt, records, schema=None, parts=(), careful=
 def guard(article, text):
     """What a story must not repeat. The headline of a newspaper is its own work. The title of a Wikipedia
     article is only the name of its subject, and without that name nobody understands the story."""
-    return E.Guard("untitled" if getattr(article, "evergreen", False) else article.title, text)
+    return StoryGuard("untitled" if getattr(article, "evergreen", False) else article.title, text)
 
 
 def rewrite(pool, bodies, ask):
@@ -328,7 +329,8 @@ def enrich(pool, crawl, configs, settings):
     with requests.Session() as transport:
         ask = partial(generate, settings, transport)
         cards = rewrite(pool, bodies, ask)
-        return proofread.compare(cards, [source_of(c.article, b) for c, b in zip(pool, bodies)], partial(ask, careful=True))
+        return proofread.compare(cards, [source_of(c.article, b) for c, b in zip(pool, bodies)],
+                                 ask, partial(ask, careful=True))
 
 
 def allowed(blocks, a):

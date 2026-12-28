@@ -2,10 +2,13 @@
 
 import json, logging, os, re, time
 from collections import Counter
-from urllib.parse import urlsplit
+from functools import partial
+from urllib.parse import unquote, urlsplit
 from acenews import editor as E, config as C, media as M, storage as S
 from acenews.fetch import Crawler, clean, page_text
-from . import ai
+from . import ai, evergreen, proofread
+from .sources import Article
+from .wording import StoryGuard
 import requests
 
 log = logging.getLogger(__name__)
@@ -95,7 +98,7 @@ def facts_of(x):
     return None
 
 
-def generate(settings, session, prompt, records, schema=None, parts=()):
+def generate(settings, session, prompt, records, schema=None, parts=(), careful=False):
     payload = {
         "contents": [
             {
@@ -121,7 +124,7 @@ def generate(settings, session, prompt, records, schema=None, parts=()):
     try:
         for wait in (*BUSY_WAITS, None):
             try:
-                result = ai.send_payload(payload, settings, session)
+                result = ai.send_payload(payload, settings, session, careful)
                 break
             except RuntimeError as e:
                 if wait is None or not str(e).startswith("No Gemini model worked"):
@@ -143,6 +146,13 @@ def generate(settings, session, prompt, records, schema=None, parts=()):
     ) as e:
         log.warning("Gemini reply unusable: %s %s", type(e).__name__, str(e)[:300])
         return {}
+
+
+def guard(article, text):
+    """What a story must not repeat. The headline of a newspaper is its own work. The title of a Wikipedia
+    article is only the name of its subject, and without that name nobody understands the story."""
+    free = getattr(article, "evergreen", False)
+    return StoryGuard("untitled" if free else article.title, text, free)
 
 
 def rewrite(pool, bodies, ask):
@@ -170,7 +180,7 @@ def rewrite(pool, bodies, ask):
             schema=EXTRACT_SCHEMA,
         )
         extracted = {i: {**x, "facts": facts_of(x)} for i, x in extracted.items() if isinstance(x, dict)}
-        guards = {i: E.Guard(pool[i].article.title, text) for i, text in raw.items()}
+        guards = {i: guard(pool[i].article, text) for i, text in raw.items()}
         # Fact phrases keep exact names and numbers from the source (the prompt asks for that),
         # so they are not checked for copied wording; the published title and brief are.
         facts = {
@@ -294,19 +304,39 @@ def article_text(a, crawl, configs, failures):
     return text
 
 
+def with_headline(article, text):
+    """A short summary often goes on where the headline ends: 'The Bill ...' - which one?"""
+    return f"{article.title.strip().rstrip('.')}. {text}" if text and text.strip() else text
+
+
+def source_of(article, body):
+    """What the proofreader needs to know about the source of a story."""
+    return {"text": body, "guard": guard(article, body or ""), "published": article.published}
+
+
+def source_again(card, crawl, configs):
+    """The same for a published story, whose source is read once more."""
+    url, name = card.get("source_url") or "", card.get("source_name")
+    published = proofread.day_of(card.get("source_published_at"))
+    if name == "Wikipedia":
+        article = evergreen.fetch_summary(unquote(url.rsplit("/", 1)[-1]).replace("_", " "), crawl, 20, card["subject"])
+        return source_of(article, article.summary) if article else {"text": ""}
+    article = Article("untitled", url, "", published, name)
+    return source_of(article, article_text(article, crawl, configs, Counter()) if name in configs else "")
+
+
 def enrich(pool, crawl, configs, settings):
     if not settings.gemini_api_key:
         return [None] * len(pool)
     failures = Counter()
-    bodies = [article_text(c.article, crawl, configs, failures) for c in pool]
+    bodies = [with_headline(c.article, article_text(c.article, crawl, configs, failures)) for c in pool]
     if failures:
         log.info("page text not used, RSS summary instead: %s", ", ".join(f"{k} x{n}" for k, n in failures.most_common(8)))
     with requests.Session() as transport:
-        return rewrite(
-            pool,
-            bodies,
-            lambda prompt, records, schema=None: generate(settings, transport, prompt, records, schema),
-        )
+        ask = partial(generate, settings, transport)
+        cards = rewrite(pool, bodies, ask)
+        return proofread.compare(cards, [source_of(c.article, b) for c, b in zip(pool, bodies)],
+                                 ask, partial(ask, careful=True))
 
 
 def allowed(blocks, a):

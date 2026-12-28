@@ -248,6 +248,11 @@ def test_without_a_model_the_words_decide_and_nothing_silly_is_shown():
     story = "Hungary buys toys. The parliament in Budapest agreed."
     clip = K.Clip("pexels", "1", "hungarian parliament budapest", "", "", "")
     assert K.barred(clip, "Indian parliament meets") and not K.barred(clip, story + " Hungarian")
+    # another country is no picture of an Indian place, but a story about China may show China
+    temple = K.Clip("pexels", "1", "rainy day at traditional nepalese temple", "", "", "")
+    assert K.elsewhere(temple, "New Year crowds at the temple of Puri") and not K.elsewhere(temple, "Nepal opens a temple")
+    skyline = K.Clip("pexels", "2", "shanghai skyline china", "", "", "")
+    assert K.elsewhere(skyline, "Chinese probe for Jupiter") and not K.elsewhere(skyline, "Chinese lab in Shanghai")
 
 
 def test_a_story_without_a_fitting_clip_gets_one_of_its_subject():
@@ -394,6 +399,55 @@ def test_new_clips_for_a_published_day_leave_its_texts_alone(monkeypatch):
     assert pipeline.check_clips(Settings(), store.docs["2026-12-28"], said.append) == 1 and said[-1].startswith("1 of 1")
 
 
+class Firestore:
+    """The little of Firestore that a change to a published day needs."""
+
+    def __init__(self, days, name=None):
+        self.days, self.name, self.updates = days, name, []
+        self.exists, self.update_time = name in days, "t1"
+        self.reference = type("Ref", (), {"path": f"science_facts/{name}"})()
+
+    def document(self, name):
+        doc = Firestore(self.days, name)
+        doc.updates = self.updates
+        return doc
+
+    def get(self):
+        return self
+
+    def to_dict(self):
+        return copy.deepcopy(self.days[self.name])
+
+    def write_option(self, last_update_time):
+        return last_update_time
+
+    def update(self, data, option):
+        self.updates.append((self.name, json.loads(json.dumps(data, default=str)), option))
+
+
+def test_a_story_can_be_taken_out_of_the_stored_day(monkeypatch, tmp_path):
+    stock = sites(pixabay_key="")
+    monkeypatch.setattr(K, "Sites", lambda *keys: stock)
+    monkeypatch.setattr(pipeline, "ROOT", tmp_path)
+    monkeypatch.setenv("SCIENCE_BACKUP", str(tmp_path / "before.jsonl"))
+    (tmp_path / "plans").mkdir()
+    (tmp_path / "plans" / "2026-12-28.json").write_text('{"1": {"drop": "it says the opposite of the source"}}')
+    payload = day(card(1, "Boy tests positive", subject="Biology"), card(2, "Whale numbers grow"))
+    K.attach(payload, stock, model([["whale swimming"]] * 2, ["whale"]), PICTURE)
+    stored = K.slim(payload)
+    store = FirestoreStore.__new__(FirestoreStore)
+    store._col = store._db = Firestore({"2026-12-28": stored})
+    pipeline.remake_clips(Settings(), store, "2026-12-28")
+    (name, data, option), = store._db.updates
+    assert name == "2026-12-28" and option == "t1" and data["count"] == 1
+    assert data["facts"] == [json.loads(json.dumps({**stored["facts"][1], "subject_order": 1}))]
+    assert "Boy tests positive" in (tmp_path / "before.jsonl").read_text()
+    # a picture that nobody has checked is refused
+    payload["facts"][1]["image"] = {**stored["facts"][1]["image"], "url": "https://evil.example/a.jpg"}
+    with pytest.raises(ValueError):
+        store.save_clips("2026-12-28", payload)
+
+
 def test_clips_chosen_by_hand_come_first():
     payload = day(card(1, "Whale numbers grow"), card(2, "Panel formed", subject="Polity"))
     plan = {"1": {"query": "ocean aerial", "clip": 7, "pixabay": [6, 9]}}
@@ -403,8 +457,39 @@ def test_clips_chosen_by_hand_come_first():
     assert counts["related"] == counts["field"] == 1
     for file_ in (Path(__file__).resolve().parent.parent / "plans").glob("*.json"):
         for order, row in json.loads(file_.read_text()).items():
-            assert order.isdigit() and row["query"] and str(row["clip"]).isdigit()
-            assert row.get("real", "File:").startswith("File:") and len(row["pixabay"]) == 2
+            assert order.isdigit() and ({"query", "drop"} | set(pipeline.TEXTS)) & set(row)
+            assert all(len(row.get(field) or "") <= size for field, size in pipeline.TEXTS.items())
+            if "query" in row:
+                assert str(row["clip"]).isdigit() and len(row["pixabay"]) == 2
+                assert row.get("real", "File:").startswith("File:")
+
+
+def test_corrections_change_only_what_they_name(monkeypatch, tmp_path):
+    stock = sites(pixabay_key="")
+    monkeypatch.setattr(K, "Sites", lambda *keys: stock)
+    monkeypatch.setattr(pipeline, "ROOT", tmp_path)
+    (tmp_path / "plans").mkdir()
+    cards = [card(1, "Boy tests positive", "He has a virus.", "Biology"), card(2, "Whale numbers grow", "Wrong."),
+             card(3, "Whales rest", "Right."), card(4, "Panel formed", "Fine.", "Polity")]
+    payload = day(*cards)
+    payload["subjects"] = [{"name": n, "count": c} for n, c in (("Biology", 1), ("Geography", 2), ("Polity", 1))]
+    K.attach(payload, stock, model([["whale swimming"]] * 4, ["whale"]), PICTURE)
+    store = MemoryStore()
+    store.docs["2026-12-28"] = copy.deepcopy(payload)
+    (tmp_path / "plans" / "2026-12-28.json").write_text(json.dumps({
+        "1": {"drop": "the source says negative"}, "2": {"fact": "Surveys counted more whales.", "why_it_matters": ""},
+        "3": {"query": "ocean aerial", "clip": 7, "pixabay": [0, 1]}}))
+    monkeypatch.setattr(pipeline.guarded, "generate", lambda *a, **k: pytest.fail("no model is needed for this"))
+    pipeline.remake_clips(Settings(gemini_api_key="x"), store, "2026-12-28")
+    new = store.docs["2026-12-28"]
+    assert [c["order"] for c in new["facts"]] == [2, 3, 4] and new["count"] == 3
+    assert [(s["name"], s["count"]) for s in new["subjects"]] == [("Geography", 2), ("Polity", 1)]
+    two, three, four = new["facts"]
+    assert two["fact"] == "Surveys counted more whales." and two["title"] == "Whale numbers grow" and two["why_it_matters"] is None
+    assert two["id"] == payload["facts"][1]["id"] and four == {**payload["facts"][3], "subject_order": 1}
+    assert app_plays(three) == 7 and three["fact"] == "Right."
+    with pytest.raises(ValueError):
+        pipeline.correct(copy.deepcopy(payload), {"2": {"title": "x" * 61}})
 
 
 def test_the_stored_day_is_small_but_has_all_that_the_app_reads():
@@ -433,3 +518,18 @@ def test_unchecked_stories_are_refused():
     payload["facts"][0]["quality_report"] = {"passed": False}
     with pytest.raises(ValueError):
         K.attach(payload, sites(), None, PICTURE)
+
+
+def test_every_search_gets_its_place_among_the_pictures():
+    """'earthworm animal' is only half in the words of the site, and still the best search."""
+    names = {"kerala forest": "kerala forest green", "earthworm animal": "close up earthworm soil", "field work": "farmer field work"}
+    stock = sites(pixabay_key="")
+    stock.lists.update({("pexels", q): [K.Clip("pexels", f"{q[:2]}{n}", w, "https://www.pexels.com/video/x-1/", "A", "https://x")
+                                        for n in range(10)] for q, w in names.items()})
+    rows, _ = K.shortlist({"title": "Most earthworms live nowhere else"}, list(names), stock, set())
+    assert {q for q, _ in rows} == set(names) and len(rows) == K.PICTURES
+
+
+def test_a_bare_word_is_no_search():
+    answer = {0: {"id": 0, "scenes": ["building", "indian farmer field", "landscape"], "real": []}}
+    assert K.ideas([card(1, "A bill")], lambda *_: answer)[0]["scenes"] == ["indian farmer field"]

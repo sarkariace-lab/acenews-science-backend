@@ -29,7 +29,7 @@ class Settings:
     request_timeout: int = 20
     collection: str = "science_facts"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     pexels_api_key: str = ""        # the clips behind the stories, see clips.py
     pixabay_api_key: str = ""       # optional: the app asks Pixabay when Pexels does not answer
 
@@ -39,7 +39,7 @@ def load_settings() -> Settings:
         facts_per_subject=int(os.getenv("FACTS_PER_SUBJECT", "0") or 0),
         collection=os.getenv("FIRESTORE_COLLECTION", "science_facts"),
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
-        gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip(),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip(),
         pexels_api_key=os.getenv("PEXELS_API_KEY", "").strip(),
         pixabay_api_key=os.getenv("PIXABAY_API_KEY", "").strip(),
     )

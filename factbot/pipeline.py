@@ -8,8 +8,7 @@ from functools import partial
 
 import requests
 
-from . import ai, clips, evergreen
-from . import guarded
+from . import ai, clips, evergreen, guarded, proofread
 from .config import ROOT, Settings, load_sources
 from .ranker import Candidate, select_by_subject
 from .sources import Article, fetch_all, fetch_body, make_session
@@ -139,22 +138,74 @@ def build_payload(
 def choose_clips(settings: Settings, payload: dict, used: set[str], plan: dict | None = None) -> dict[str, int]:
     sites = clips.Sites(settings.pexels_api_key, settings.pixabay_api_key)
     with requests.Session() as transport:
-        ask = partial(guarded.generate, settings, transport) if settings.gemini_api_key else None
-        return clips.attach(payload, sites, ask, used=used, plan=plan)
+        ask = partial(guarded.generate, settings, transport, careful=True) if settings.gemini_api_key else None
+        return clips.attach(payload, sites, ask, used=used, plan=plan, keep=plan is not None)
+
+
+TEXTS = proofread.SIZES
+
+
+def correct(payload: dict, plan: dict) -> None:
+    """Corrections made by hand after a look at the source: {order: {"title", "fact", "why_it_matters"}},
+    or {order: {"drop": "the reason"}} for a story that must not stay."""
+    facts = []
+    for card in payload["facts"]:
+        row = plan.get(str(card["order"])) or {}
+        if row.get("drop"):
+            log.info("taken out: story %s, %s", card["order"], row["drop"])
+            continue
+        for field, size in TEXTS.items():
+            if field in row:
+                if len(row[field] or "") > size:
+                    raise ValueError(f"{field} of story {card['order']} is longer than {size}")
+                card[field] = row[field] or None
+                card.pop("hi", None)                 # the translation said the old thing
+                if field == "why_it_matters":
+                    card["key_takeaway"] = card[field]
+        facts.append(card)
+    rings = []
+    for ring in payload["subjects"]:
+        own = [c for c in facts if c["subject"] == ring["name"]]
+        for n, card in enumerate(own, 1):
+            card["subject_order"] = n
+        if own:
+            rings.append({**ring, "count": len(own)})
+    payload.update(facts=facts, subjects=rings, count=len(facts))
 
 
 def remake_clips(settings: Settings, store, day: str, save: bool = True) -> dict | None:
-    """New clips for a published day; its texts stay. Clips chosen by hand in plans/DAY.json come first."""
+    """New clips for a published day. If there is a plans/DAY.json, only what it names changes."""
     payload = store.load(day)
     if not payload or not payload.get("facts"):
         log.error("%s has no stories", day)
         return None
     file = ROOT / "plans" / f"{day}.json"
     plan = json.loads(file.read_text(encoding="utf-8")) if file.exists() else None
+    correct(payload, plan or {})
     choose_clips(settings, payload, clips.clips_of(store.recent_facts(day, settings.dedupe_days)), plan)
     if save:
         store.save_clips(day, payload)
         log.info("saved the clips of %s", day)
+    return payload
+
+
+def check_texts(settings: Settings, store, day: str, save: bool = True) -> dict | None:
+    """Compares the stories of a published day with their sources once more and corrects their texts."""
+    payload = store.load(day)
+    if not payload or not payload.get("facts"):
+        log.error("%s has no stories", day)
+        return None
+    _, _, configs, _, crawl = guarded.prepare(settings, store, day, load_sources())
+    old = payload["facts"]
+    with requests.Session() as transport:
+        ask = partial(guarded.generate, settings, transport)
+        new = proofread.compare(old, [guarded.source_again(card, crawl, configs) for card in old],
+                                ask, partial(ask, careful=True))
+    correct(payload, {str(a["order"]): {"drop": "see above"} if b is None else
+                      {k: b[k] for k in TEXTS if (a.get(k) or None) != b[k]} for a, b in zip(old, new)})
+    if save:
+        store.save_clips(day, payload)
+        log.info("saved the texts of %s", day)
     return payload
 
 

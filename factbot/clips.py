@@ -36,8 +36,8 @@ COMMONS = "https://commons.wikimedia.org/w/api.php"
 WIKIPEDIA = "https://en.wikipedia.org/w/api.php"
 
 SCENES = 3                 # searches for one story; Pexels allows 200 an hour, the app's own included
-PICTURES = 5               # pairs of clips of one story that the model looks at
-STORIES_A_REQUEST = 4      # keeps a request below the 15,000 tokens a minute of the reserve model
+PICTURES = 6               # pairs of clips of one story that the model looks at
+STORIES_A_REQUEST = 3      # keeps a request below the 15,000 tokens a minute of the reserve model
 REAL_SECONDS = (4, 600)    # shorter ones are loops, longer ones speeches and films
 REAL_BITS = 3_000_000      # a second, what a phone can stream on mobile data
 PATIENCE = 300             # seconds that all waiting for the search of Commons may take in one run
@@ -158,12 +158,31 @@ AVOID = re.compile(
     r"cutouts?|stop motion|bitcoins?|crypto\w*|barista|wine|beer|hungarian?|hungary|budapest|reichstag|"
     r"german(?:y)?|westminster|thailand|baht|dollars?|euros?|nigerian?|kremlin|swiss|switzerland|turkish|dutch)\b",
     re.I)
+# A temple in Nepal is no picture of Puri, and a river in Iceland none of Kerala.
+FAR = 0.6
+ELSEWHERE = re.compile(
+    r"\b(?:nepal(?:ese|i)?|kathmandu|bhaktapur|bangladeshi?|dhaka|sri lankan?|bhutan(?:ese)?|tibet(?:an)?|myanmar|bangkok|"
+    r"indonesian?|bali|vietnam(?:ese)?|hanoi|malaysian?|singapore|philippines?|manila|japan(?:ese)?|kyoto|osaka|"
+    r"korean?|seoul|chinese|shanghai|hong kong|taiwan(?:ese)?|mongolian?|iran(?:ian)?|iraqi?|israeli?|egypt(?:ian)?|"
+    r"cairo|morocc(?:o|an)|sahara|namibian?|kenyan?|africa(?:n)?|ethiopian?|turkey|bosphorus|greece|greek|athens|"
+    r"venice|milan|spain|spanish|barcelona|madrid|portug(?:al|uese)|lisbon|austrian?|czech|prague|poland|polish|"
+    r"sweden|swedish|norw(?:ay|egian)|finland|denmark|iceland(?:ic)?|ireland|irish|scotland|scottish|netherlands|"
+    r"amsterdam|belgium|ukrain(?:e|ian)|kyiv|chernobyl|mexic(?:o|an)|brazil(?:ian)?|argentina|chile|peru|cuban?|"
+    r"canadian|niagara|california|florida|miami|chicago|los angeles|las vegas|hawaii|alaska|texas|australian?|"
+    r"new zealand|statue of liberty|saudi|qatar|kuwait|abu dhabi)\b", re.I)
 
 
 def barred(clip: Clip, story: str) -> bool:
     words = set(_plain(story).split())
     return any(not set(_plain(m.group(0)).split()) <= words
                for pattern in (AVOID, C.FOREIGN) for m in pattern.finditer(clip.words))
+
+
+def elsewhere(clip: Clip, story: str) -> bool:
+    """Was it filmed in a country that the story is not about? Good for a whale or a wave, but such a
+    clip comes after all others. A story about 'Chinese' scientists may show China."""
+    starts = {w[:4] for w in _plain(story).split()}
+    return any(not {w[:4] for w in _plain(m.group(0)).split()} <= starts for m in ELSEWHERE.finditer(clip.words))
 
 
 def likeness(query: str, clip: Clip) -> float:
@@ -325,12 +344,17 @@ def _list(item):
 
 IDEAS_SCHEMA = E.schema({"id": INT, "scenes": _list(STR), "real": _list(STR)})
 IDEAS = f"""Each record is a short story in an app for Indian exam students. A video clip plays behind it.
-scenes: {SCENES} searches for a stock video site, 2 or 3 simple English words each. The first is the closest
-picture of what the story is about, the last a wider one of its field. Name what a camera can film: a place,
-animal, plant, machine, building, material, landscape or work. The site knows no laws, commissions, schemes,
-missions or names of persons, so turn these into a picture: a tax rule into 'indian rupee notes', a judgment into
-'judge gavel', a satellite into 'satellite orbiting earth', a farm scheme into 'indian farmer field'. Say 'india'
-or 'indian' when the scene should look Indian. Each search must be different.
+scenes: {SCENES} searches for a stock video site, 2 or 3 simple English words each:
+first the thing itself, as a camera would film it ('earthworm soil', 'human liver model', 'factory smoke');
+then the same subject in other words or from another side ('garden worm compost', 'doctor liver scan');
+last a wider scene of its field that surely exists ('indian farmer field', 'laboratory microscope', 'galaxy stars').
+Every search is a picture that belongs to this story. A bare word such as 'building', 'landscape', 'animal' or
+'machine' finds anything and is useless. The examples only show the kind of answer, take your own words.
+The site knows no laws, commissions, schemes, missions or names of persons, so turn these into a picture: a tax rule
+into 'indian rupee notes', a judgment into 'judge gavel', a satellite into 'satellite orbiting earth', digital money
+into 'mobile payment', a proof into 'mathematics blackboard', gravitational waves into 'black hole', El Nino into
+'ocean waves'. Say 'india' or 'indian' when the scene should look Indian, and the state when the place matters:
+'kerala forest', 'odisha temple', 'rajasthan desert'. Each search must be different.
 real: up to 2 searches for Wikimedia Commons, which keeps real recordings: the proper name of the thing, place,
 species, mission, person or event that the story is about, 1 to 4 words. Empty when nothing of it was ever filmed."""
 
@@ -340,7 +364,7 @@ it. You see the first picture of the clips and the words of the site, for the re
 For every story give the numbers of all its clips that fit, the best first, in the list where they stand.
 A clip fits when it shows the thing, place, animal, material or work that the story is about, or else plainly the
 field of the story, and a student would agree. It does not fit when it shows
-- a flag, money, a building, a uniform or a street of a country that the story is not about,
+- a flag, money, a building, a temple, a uniform or a street of a country that the story is not about,
 - a person who poses or looks into the camera, children, a celebration,
 - a toy, a cartoon, a product, a brand,
 - writing that can be read and names something else, such as COVID-19 on a phone in a story about payments,
@@ -366,6 +390,10 @@ def article_name(card: dict) -> list[str]:
     return []
 
 
+BARE = set("animal animals building buildings city country forest india indian landscape machine machines material nature "
+           "office people person place plant plants sky water work worker world".split())
+
+
 def ideas(cards: list[dict], ask) -> dict[int, dict]:
     """Searches for every story: {number: {"scenes": [...], "real": [...]}}"""
     found = {}
@@ -374,6 +402,7 @@ def ideas(cards: list[dict], ask) -> dict[int, dict]:
             tidy = {k: list(dict.fromkeys(" ".join(_plain(q).split()[:5]) for q in x.get(k) or [] if _plain(q)))
                     for k in ("scenes", "real")}
             # Proper names keep their numbers (Agni 5, INS Arihant S2) in a search on Commons.
+            tidy["scenes"] = [q for q in tidy["scenes"] if set(q.split()) - BARE] or tidy["scenes"]
             tidy["real"] = list(dict.fromkeys(" ".join(E.words(str(q))[:5]) for q in x.get("real") or [] if E.words(str(q))))
             found[i] = {"scenes": tidy["scenes"][:SCENES], "real": tidy["real"][:2]}
     return found
@@ -395,17 +424,25 @@ def shortlist(card: dict, scenes: list[str], sites: Sites, used: set[str], size:
     rows, seen = [], set()
     for n, query in enumerate(scenes):
         clips, others = sites.pexels(query), sites.pixabay(query)
-        likes = {p: likeness(query, c) for p, c in enumerate(others) if not barred(c, f"{story} {query}")}
+        likes = {p: likeness(query, c) - FAR * elsewhere(c, story)
+                 for p, c in enumerate(others) if not barred(c, f"{story} {query}")}
         for place, clip in enumerate(clips):
             if clip.uid in seen or clip.uid in used or not clip.words or barred(clip, f"{story} {query}"):
                 continue
             seen.add(clip.uid)
             spare = together(place, len(clips), sorted(likes, key=lambda p: (-likes[p], p)), len(others)) if likes else None
-            rows.append((2 * likeness(query, clip) + 0.7 * likes.get(spare, 0) + 0.1 * (clip.height >= 1280)
-                         - 0.05 * place - 0.3 * n, n, place, spare))
+            rows.append((2 * likeness(query, clip) - 2 * FAR * elsewhere(clip, story) + 0.7 * likes.get(spare, 0)
+                         + 0.1 * (clip.height >= 1280) - 0.05 * place - 0.3 * n, n, place, spare))
     rows.sort(key=lambda r: (-r[0], r[1], r[2]))
-    return ([(scenes[n], place) for _, n, place, _ in rows[:size]],
-            list(dict.fromkeys((scenes[n], spare) for _, n, _, spare in rows[:size] if spare is not None)))
+    # Every search gets its chance: the words of the site say little about how well a clip fits.
+    ranks: dict[int, int] = {}
+    first, later = [], []
+    for row in rows:
+        ranks[row[1]] = ranks.get(row[1], 0) + 1
+        (first if ranks[row[1]] <= max(1, size // len(scenes) + (row[1] == 0)) else later).append(row)
+    rows = sorted((first + later)[:size], key=lambda r: (-r[0], r[1], r[2]))
+    return ([(scenes[n], place) for _, n, place, _ in rows],
+            list(dict.fromkeys((scenes[n], spare) for _, n, _, spare in rows if spare is not None)))
 
 
 def by_words(rows: list[tuple[str, int]], search) -> list[tuple[str, int]]:
@@ -526,34 +563,39 @@ def story_id(card: dict, image: dict, base: str, goals: list[tuple[int, int]]) -
 
 
 def attach(payload: dict, sites: Sites, ask=None, look=small_picture, used: set[str] = frozenset(),
-           plan: dict | None = None) -> dict[str, int]:
+           plan: dict | None = None, keep: bool = False) -> dict[str, int]:
     """Gives every story its ID, picture and search words, and a real recording if there is one.
 
     ask(prompt, records, schema, parts) -> {id: answer}; None or {} without a model.
     used: clips of the last weeks. plan: {order: {"query", "clip", "pixabay": [place, clips there], "real"}},
-    chosen by hand."""
+    chosen by hand. keep: stories that have a clip already and no new one in the plan stay as they are."""
     cards, day = payload["facts"], payload["date"]
     for card in cards:
         if not card.get("quality_report", {}).get("passed"):
             raise ValueError("unchecked_story")
     ask = ask or (lambda *_: {})
     plan = plan or {}
-    wanted = ideas(cards, ask) if len(plan) < len(cards) else {}
+    by_hand = {i for i, c in enumerate(cards) if (plan.get(str(c["order"])) or {}).get("query")}
+    kept = {i for i, c in enumerate(cards) if keep and i not in by_hand and clips_of([c])}
+    wanted = ideas(cards, ask) if len(by_hand | kept) < len(cards) else {}
     options = {}
     for i, card in enumerate(cards):
         scenes = (wanted.get(i) or {}).get("scenes") or []
-        if str(card["order"]) in plan or not scenes:
+        if i in by_hand | kept or not scenes:
             continue
         rows, spares = shortlist(card, scenes, sites, used)
         names = dict.fromkeys(article_name(card) + wanted[i]["real"])
         real = list({c.uid: c for q in names for c in sites.commons(q)[:4]}.values())[:5]
         options[i] = Choice(rows, spares, real)
+        log.info("searches for %s | %s", card["title"][:50], " / ".join(scenes))
     fits = judge(cards, options, sites, ask, look) if options else {}
 
-    counts = {"related": 0, "field": 0, "none": 0, "real": 0, "spare": 0}
-    taken: set[str] = set()
+    counts = {"related": 0, "field": 0, "none": 0, "real": 0, "spare": 0, "kept": len(kept)}
+    taken = clips_of([cards[i] for i in kept])
     for i, card in enumerate(cards):
-        hand = plan.get(str(card["order"])) or {}
+        if i in kept:
+            continue
+        hand = plan[str(card["order"])] if i in by_hand else {}
         choice = fits.get(i)
         if choice is None and i in options:       # the model did not answer
             o = options[i]

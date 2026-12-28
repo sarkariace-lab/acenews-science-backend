@@ -20,6 +20,10 @@ on:
         description: "Dry run: build and log, do not write to Firestore"
         type: boolean
         default: false
+      check_keys:
+        description: "Only test whether the Gemini, Pexels and Pixabay keys work"
+        type: boolean
+        default: false
       gate_samples:
         description: "Also log one refused phrase per story-gate reason (diagnosis)"
         type: boolean
@@ -60,13 +64,18 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           # Manual-run inputs go through env vars, never straight into the shell command.
           INPUT_FORCE: ${{ github.event.inputs.force }}
           INPUT_DATE: ${{ github.event.inputs.date }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          INPUT_CHECK_KEYS: ${{ github.event.inputs.check_keys }}
           STORY_GATE_SAMPLES: ${{ github.event.inputs.gate_samples == 'true' && '1' || '' }}
         run: |
           ARGS=()
+          if [ "$INPUT_CHECK_KEYS" = "true" ]; then
+            ARGS+=(--check-keys)
+          fi
           if [ "$INPUT_FORCE" = "true" ]; then
             ARGS+=(--force)
           fi

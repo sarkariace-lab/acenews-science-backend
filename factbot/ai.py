@@ -388,6 +388,20 @@ def call_gemini(
     return send_payload(payload,settings,session)
 
 
+_KEY = re.compile(r"AIza[\w-]+|AQ\.[\w.-]+|api_key:\S+")
+
+
+def refusal(resp) -> str:
+    """Google's own words for a refused request, without the key that some of them quote.
+    The logs of this repository are public."""
+    try:
+        error = resp.json()["error"]
+        text = f"{error.get('status', '')}: {error.get('message', '')}"
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "no reason given"
+    return _KEY.sub("<key>", " ".join(text.split()))[:220]
+
+
 def send_payload(payload,settings,session):
     global _working
     # Google retires models often. If a model is gone (404) or out of quota (429),
@@ -411,7 +425,7 @@ def send_payload(payload,settings,session):
             log.warning("Gemini model %s unavailable (HTTP %s), trying next", model, resp.status_code)
             continue
         if not resp.ok:  # show Google's reason (bad key, bad request...)
-            raise RuntimeError(f"Gemini HTTP {resp.status_code} on {model}")
+            raise RuntimeError(f"Gemini HTTP {resp.status_code} on {model}: {refusal(resp)}")
         log.info("Gemini model used: %s", model)
         _working = model
         break

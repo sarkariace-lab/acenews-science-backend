@@ -6,6 +6,7 @@
   python main.py --force          # rebuild even if today's document already exists
   python main.py --check-sources  # test every RSS feed in sources.json + sources_subjects.json
   python main.py --check-topics   # test every Wikipedia title in topics.json (takes a minute or two)
+  python main.py --check-keys     # one small request to Gemini, Pexels and Pixabay: do their keys work?
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ import logging
 import sys
 from datetime import datetime
 
-from factbot import evergreen, pipeline
+from factbot import evergreen, keys, pipeline
 from factbot.config import IST, load_settings, load_sources
 from factbot.preview import format_preview
 from factbot.sources import check_sources, make_session
@@ -30,6 +31,7 @@ def main() -> int:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--check-sources", action="store_true")
     parser.add_argument("--check-topics", action="store_true")
+    parser.add_argument("--check-keys", action="store_true")
     parser.add_argument("--date", help="YYYY-MM-DD (defaults to today in IST)")
     args = parser.parse_args()
 
@@ -39,6 +41,9 @@ def main() -> int:
     if args.check_sources:
         check_sources(load_sources(), make_session(), settings.request_timeout)
         return 0
+
+    if args.check_keys:
+        return 1 if keys.check(settings) else 0
 
     if args.check_topics:
         bad = evergreen.check_topics(make_session(), settings.request_timeout)

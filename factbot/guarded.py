@@ -138,7 +138,7 @@ def generate(settings, session, prompt, records, schema=None):
         IndexError,
         requests.RequestException,
     ) as e:
-        log.warning("Gemini reply unusable: %s %s", type(e).__name__, str(e)[:120])
+        log.warning("Gemini reply unusable: %s %s", type(e).__name__, str(e)[:300])
         return {}
 
 

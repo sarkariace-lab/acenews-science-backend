@@ -27,7 +27,7 @@ texts.append({"text": SOURCE, "guard": E.Guard("Boy from Rampur tests negative f
 ai.MODEL_FALLBACKS[:] = [ai.CAREFUL]          # the light models have work to do tonight
 settings = settings.__class__(**{**settings.__dict__, "gemini_model": ai.CAREFUL})
 G.BUSY_WAITS = ()
-for name in (ai.CAREFUL, ai.RESERVE):
+for name in (ai.RESERVE,):
     ai._refused.clear()
     ai._refused[ai.RESERVE if name == ai.CAREFUL else ai.CAREFUL] = 9
     began = time.time()

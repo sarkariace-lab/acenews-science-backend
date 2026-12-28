@@ -8,7 +8,7 @@ factbot/proofread.py now takes the last look. A model gets the source next to th
 
 The light models read twice, they answer in seconds. What is still open goes to better readers: gemini-3.8-flash (20 free answers a day, which the other steps no longer use up), then gemma-4-31b-it, which needs a minute or two.
 
-Two old checks had made stories vague. The title of a Wikipedia article counted as a headline that must not be repeated, so the story could not say its subject and spoke of "this organization". And five equal words in a row were refused, which "was established on 28 January 1950" already is. factbot/wording.py has a rule for stories of one sentence: names, numbers, dates and small words do not count, seven equal words in a row do.
+Two old checks had made stories vague. The title of a Wikipedia article counted as a headline that must not be repeated, so the story could not say its subject and spoke of "this organization". And five equal words in a row were refused, which "was established on 28 January 1950" already is. factbot/wording.py has a rule for stories of one sentence: names, numbers, dates and small words do not count, eight equal words in a row do. Wikipedia lets everybody use its text when its name is shown, so more is allowed there.
 
 A published day can be compared again: Run workflow, tick check_texts (with dry_run nothing is written). Corrections by hand go into plans/YYYY-MM-DD.json, for example {"7": {"title": "...", "fact": "...", "why_it_matters": "..."}, "16": {"drop": "the reason"}}, and are published with clips_only. The number is the order of the story.
 
@@ -16,9 +16,9 @@ A published day can be compared again: Run workflow, tick check_texts (with dry_
 
 The app in the Play Store (1.11 and older) cannot be told which clip to play. It searches Pexels itself with the words in image.query, asks Pixabay when Pexels refuses, and takes clip number hash(story ID) % how many it got. Until now image.query was empty, so it searched for the name of the subject, and "Polity" brought foreign ballot boxes.
 
-factbot/clips.py makes the same searches in the nightly job. Gemini names up to three things to look for per story, sees the first pictures of the best clips of both sites and says which fit. The story then gets an ID that leads the app to exactly that clip, for example SF-20261226-8-1. No new app version is needed. Pexels allows 200 searches an hour for all phones together, so a pair that also fits on Pixabay is preferred.
+factbot/clips.py makes the same searches in the nightly job. Gemini names up to three searches per story, sees the first pictures of the best clips of every search on both sites and says which fit. The story then gets an ID that leads the app to exactly that clip, for example SF-20261226-8-1. No new app version is needed. Pexels allows 200 searches an hour for all phones together, so a pair that also fits on Pixabay is preferred.
 
-Order of choice: a clip about the story, then a clip of the subject that was looked at by eye (factbot/fields.py), then only good search words. No clip comes twice within 30 days if another one fits. Clips with toys, posing people or signs of other countries are left out unless the story is about them.
+Order of choice: a clip about the story, then a clip of the subject that was looked at by eye (factbot/fields.py), then only good search words. No clip comes twice within 30 days if another one fits. Clips with toys or posing people are left out, and clips from other countries come last, unless the story is about them.
 
 Real recordings come from Wikimedia Commons: first the videos of the Wikipedia article, then a search. Only public domain, CC0, CC BY, CC BY-SA and GODL-India are taken, never files with an open licence question, and the credit is stored with them. They are in the field video of a story. The app of today has no code to play them, a later version can.
 

@@ -27,13 +27,17 @@ texts.append({"text": SOURCE, "guard": E.Guard("Boy from Rampur tests negative f
 ai.MODEL_FALLBACKS[:] = [ai.CAREFUL]          # the light models have work to do tonight
 settings = settings.__class__(**{**settings.__dict__, "gemini_model": ai.CAREFUL})
 G.BUSY_WAITS = ()
-for name in (ai.RESERVE,):
+for name in os.environ["TRY_MODELS"].split():
     ai._refused.clear()
-    ai._refused[ai.RESERVE if name == ai.CAREFUL else ai.CAREFUL] = 9
+    for other in (ai.RESERVE, ai.CAREFUL):
+        ai._refused[other] = 0 if other == name else 9
+    ai._working = None
+    ai.MODEL_FALLBACKS[:] = [name] if name not in (ai.RESERVE, ai.CAREFUL) else [ai.CAREFUL]
+    settings = settings.__class__(**{**settings.__dict__, "gemini_model": ai.MODEL_FALLBACKS[0]})
     began = time.time()
     with requests.Session() as t:
         real = ai._ask_reserve
-        if name == ai.CAREFUL:
+        if name != ai.RESERVE:
             ai._ask_reserve = lambda *a: None
         new = P.compare(cards, texts, partial(G.generate, settings, t, careful=True))
         ai._ask_reserve = real

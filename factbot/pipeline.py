@@ -198,8 +198,9 @@ def check_texts(settings: Settings, store, day: str, save: bool = True) -> dict 
     _, _, configs, _, crawl = guarded.prepare(settings, store, day, load_sources())
     old = payload["facts"]
     with requests.Session() as transport:
+        ask = partial(guarded.generate, settings, transport)
         new = proofread.compare(old, [guarded.source_again(card, crawl, configs) for card in old],
-                                partial(guarded.generate, settings, transport, careful=True))
+                                ask, partial(ask, careful=True))
     correct(payload, {str(a["order"]): {"drop": "see above"} if b is None else
                       {k: b[k] for k in TEXTS if (a.get(k) or None) != b[k]} for a, b in zip(old, new)})
     if save:

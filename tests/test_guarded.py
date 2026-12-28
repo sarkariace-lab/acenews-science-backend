@@ -68,7 +68,7 @@ def test_daily_run_is_guarded(monkeypatch):
     monkeypatch.setattr(pipeline,"fetch_all",lambda *a:[])
     story=Article("Island lab announces annual survey","https://en.wikipedia.org/wiki/Example","A synthetic research team observed several reefs and reported lower pollution after reviewing the results in May.",None,"Wikipedia",1.0,subject="Science",evergreen=True)
     monkeypatch.setattr(pipeline.evergreen,"fetch_evergreen",lambda *a,**kw:[story])
-    ask=Mock(side_effect=[{0:{"facts":dict(who=["Island Centre"],what=["reef research","lower pollution"],where=["western coast"],when=["May"],numbers=[],named_entities=[])}},{0:dict(title="May reef survey finds cleaner waters",fact="Pollution levels fell near reefs on the western coast.",why_it_matters="")},{},{},{}])       # no answer when the story is compared with its source, nor for its clip
+    ask=Mock(side_effect=[{0:{"facts":dict(who=["Island Centre"],what=["reef research","lower pollution"],where=["western coast"],when=["May"],numbers=[],named_entities=[])}},{0:dict(title="May reef survey finds cleaner waters",fact="Pollution levels fell near reefs on the western coast.",why_it_matters="")},*[{}]*9])       # no answer when the story is compared with its source, nor for its clip
     monkeypatch.setattr(G,"generate",ask)
     store=MemoryStore()
     payload=pipeline.run(Settings(min_facts=1,gemini_api_key="fixture"),store,"2026-11-11")

@@ -8,6 +8,7 @@ from acenews import editor as E
 from factbot import ai
 from factbot import guarded as G
 from factbot import proofread as P
+from factbot.wording import StoryGuard
 
 SOURCE = ("Health Minister Arun Varma on Sunday said that a schoolboy from Rampur district, who was thought to have "
           "caught the river virus, tested negative. His samples went to the national laboratory in Pune on December 23. "
@@ -15,14 +16,14 @@ SOURCE = ("Health Minister Arun Varma on Sunday said that a schoolboy from Rampu
           "Organization says.")
 WRONG = {"title": "Arun Varma Virus Test Confirmation", "why_it_matters": None, "key_takeaway": None, "exam_relevant": True,
          "fact": "A laboratory in Pune confirmed a positive result for the patient Arun Varma on 23 December.", "hi": {"title": "x"}}
-RIGHT = {"id": 0, "evidence": "who was thought to have caught the river virus, tested negative",
+RIGHT = {"id": 0, "subject": "river virus", "evidence": "who was thought to have caught the river virus, tested negative",
          "problem": "the test was negative, the minister is no patient", "title": "No River Virus Case in Rampur District",
          "fact": "A boy from Rampur does not have the river virus, the health minister said on 27 December 2026.",
          "why_it_matters": "Bats carry this virus; it kills 40% to 75% of patients.", "usable": True}
 
 
 def source(text=SOURCE, published="2026-12-28T04:28:43+00:00", title="Boy from Rampur tests negative for river virus"):
-    return {"text": text, "guard": E.Guard(title, text), "published": published}
+    return {"text": text, "guard": StoryGuard(title, text), "published": published}
 
 
 def asks(*rounds):
@@ -99,12 +100,22 @@ def test_many_stories_go_in_small_groups():
 def test_numbers_are_compared_and_not_their_spelling():
     assert P.figures("6%, 2,600 crore and 80-90") == P.figures("six per cent of 2600, 80 to 90") == {"6", "2600", "80", "90"}
     assert P.figures("one of the seventeen") == {"17"}
+    assert P.figures("sixty-eight per cent, twenty and seventy-five") == {"68", "20", "75"}
     assert P.figures("three out of four") == P.figures("nearly three-fourths")
     day = date(2026, 12, 28)
     assert not P.figures(P._without_dates("on 27 December 2026, or December 25, or in 2027", day))
     assert P.figures(P._without_dates("on 3 December 2024", day)) == {"3", "2024"}
     assert P.day_of("2026-12-27T20:00:00+00:00") == P.day_of(datetime(2026, 12, 27, 20, tzinfo=timezone.utc)) == day
     assert P.day_of(None) is None and P.day_of("yesterday") is None
+
+
+def test_the_proof_and_the_name():
+    assert P.quoted("caught the river virus ... tested negative. His samples went", SOURCE)
+    assert not P.quoted("the boy was healthy and nobody caught anything", SOURCE) and not P.quoted("the virus", SOURCE)
+    bill = "Tobacco Board (Amendment) Bill, 2026"
+    assert not P.named(bill, "Board Governance. The Bill aims to strengthen it.") and P.named(bill, "The Tobacco Board Bill")
+    assert P.named("National Commission for Women", "The NCW began in 1992.") and P.named("", "Anything")
+    assert not P.named("Thar Desert", "India: an arid region covers 264,091 sq km.")
 
 
 def test_names_that_the_source_does_not_have():
@@ -120,11 +131,24 @@ def test_the_name_of_a_wikipedia_subject_may_be_said():
     article = Obj(title="Commission for Rivers", evergreen=True, published=None)
     assert G.guard(article, text).ok(fact)
     assert not G.guard(Obj(title="Commission for Rivers", published=None), text).ok(fact)      # a newspaper's headline
-    assert E.Guard("x", "It is the Supreme Court of the country.").ok("How the Supreme Court of India began")
-    assert not E.Guard("x", "It is the highest court of the country.").ok("It is the highest court of the land")
     # a term in quotation marks is no quotation
-    assert E.Guard("x", 'The so-called "dark flow" moves galaxies.').ok("Dark flow is a motion of galaxies.")
-    assert not E.Guard("x", 'He said: "We will never give up this river."').ok("They will never give up this river.")
+    assert StoryGuard("x", 'The so-called "dark flow" moves galaxies.').ok("Dark flow is a motion of galaxies.")
+    assert not StoryGuard("x", 'He said: "Never give up a river."').ok("The slogan is: never give up a river.")
+
+
+def test_own_words():
+    text = ("The commission was established on 28 January 1950 in Rampur. Torrential rain killed at least 17 people there. "
+            "The liver is a major metabolic organ exclusively found in vertebrates. Ministers met farmers and promised them "
+            "cheaper seeds before the harvest, while traders asked for lower taxes on stored grain and faster trucks.")
+    guard = StoryGuard("Rain in Rampur", text)
+    for fine in ("It was established on 28 January 1950 in the town of Rampur.", "Rain killed at least 17 people in Rampur.",
+                 "The liver is an organ that only vertebrates have."):
+        assert guard.ok(fine), fine
+    assert "major metabolic organ" in guard.copied("The liver is a major metabolic organ exclusively found in animals.")
+    # pieces of several sentences
+    assert guard.copied("Ministers promised them cheaper seeds before harvest, traders asked for lower taxes on stored grain, "
+                        "farmers met ministers and faster trucks.")
+    assert guard.copied("The story is called Rain in Rampur.") == "rain in rampur"
 
 
 def test_the_better_models_read_first(monkeypatch):

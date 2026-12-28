@@ -36,8 +36,8 @@ COMMONS = "https://commons.wikimedia.org/w/api.php"
 WIKIPEDIA = "https://en.wikipedia.org/w/api.php"
 
 SCENES = 3                 # searches for one story; Pexels allows 200 an hour, the app's own included
-PICTURES = 6               # clips of one story that the model looks at
-STORIES_A_REQUEST = 5      # keeps a request below the 15,000 tokens a minute of the reserve model
+PICTURES = 5               # pairs of clips of one story that the model looks at
+STORIES_A_REQUEST = 4      # keeps a request below the 15,000 tokens a minute of the reserve model
 REAL_SECONDS = (4, 600)    # shorter ones are loops, longer ones speeches and films
 REAL_BITS = 3_000_000      # a second, what a phone can stream on mobile data
 PATIENCE = 300             # seconds that all waiting for the search of Commons may take in one run
@@ -72,12 +72,14 @@ def app_index(story_id: str, count: int) -> int:
 
 def leading_id(base: str, *wanted: tuple[int, int]) -> str:
     """The story ID, with a number behind it if needed, that leads the app to these places.
-    wanted: (place, number of clips), for Pexels and for Pixabay."""
+    wanted: (place, number of clips), for Pexels and for Pixabay. If no ID leads to both, Pexels counts."""
     for n in range(20000):
         story_id = f"{base}-{n}" if n else base
         if all(app_index(story_id, count) == place for place, count in wanted):
             return story_id
-    raise ValueError("no such ID")
+    if len(wanted) == 1:
+        raise ValueError("no such ID")
+    return leading_id(base, wanted[0])
 
 
 def together(place: int, count: int, others: list[int], other_count: int) -> int | None:
@@ -329,7 +331,7 @@ species, mission, person or event that the story is about, 1 to 4 words. Empty w
 
 JUDGE_SCHEMA = E.schema({"id": INT, "pexels": _list(INT), "pixabay": _list(INT), "real": _list(INT)})
 JUDGE = """Each record is a short story in an app for Indian exam students. Choose the video clip that plays behind
-it. For the pexels clips you see the first picture and the words of the site, for the others only the words.
+it. You see the first picture of the clips and the words of the site, for the real ones only the words.
 For every story give the numbers of all its clips that fit, the best first, in the list where they stand.
 A clip fits when it shows the thing, place, animal, material or work that the story is about, or else plainly the
 field of the story, and a student would agree. It does not fit when it shows
@@ -379,18 +381,24 @@ class Choice:
     real: list[Clip]
 
 
-def shortlist(card: dict, scenes: list[str], search, used: set[str], size: int) -> list[tuple[str, int]]:
-    """The most promising clips of all searches of one story, each once."""
+def shortlist(card: dict, scenes: list[str], sites: Sites, used: set[str], size: int = PICTURES):
+    """The most promising clips of all searches of one story, and for each the best clip on Pixabay that
+    the same ID reaches. The app asks Pixabay as soon as Pexels refuses, and Pexels answers only 200
+    searches an hour for all phones together."""
     story = " ".join(str(card.get(k) or "") for k in ("title", "fact", "why_it_matters", "source_url"))
     rows, seen = [], set()
     for n, query in enumerate(scenes):
-        for place, clip in enumerate(search(query)):
+        clips, others = sites.pexels(query), sites.pixabay(query)
+        likes = {p: likeness(query, c) for p, c in enumerate(others) if not barred(c, f"{story} {query}")}
+        for place, clip in enumerate(clips):
             if clip.uid in seen or clip.uid in used or not clip.words or barred(clip, f"{story} {query}"):
                 continue
             seen.add(clip.uid)
-            rows.append((2 * likeness(query, clip) - 0.05 * place - 0.3 * n, n, place))
+            spare = together(place, len(clips), sorted(likes, key=lambda p: (-likes[p], p)), len(others)) if likes else None
+            rows.append((2 * likeness(query, clip) + 0.7 * likes.get(spare, 0) - 0.05 * place - 0.3 * n, n, place, spare))
     rows.sort(key=lambda r: (-r[0], r[1], r[2]))
-    return [(scenes[n], place) for _, n, place in rows[:size]]
+    return ([(scenes[n], place) for _, n, place, _ in rows[:size]],
+            list(dict.fromkeys((scenes[n], spare) for _, n, _, spare in rows[:size] if spare is not None)))
 
 
 def by_words(rows: list[tuple[str, int]], search) -> list[tuple[str, int]]:
@@ -412,8 +420,8 @@ def judge(cards, options: dict[int, Choice], sites: Sites, ask, look) -> dict[in
             for kind, entries in (("pexels", option.pexels), ("pixabay", option.pixabay), ("real", option.real)):
                 for entry in entries:
                     clip = entry if kind == "real" else getattr(sites, kind)(entry[0])[entry[1]]
-                    picture = look(clip) if kind == "pexels" else None
-                    if kind == "pexels" and picture is None:
+                    picture = look(clip) if kind != "real" else None
+                    if kind != "real" and picture is None:
                         continue
                     count += 1
                     places[count] = (i, kind, entry)
@@ -431,8 +439,11 @@ def judge(cards, options: dict[int, Choice], sites: Sites, ask, look) -> dict[in
 
 
 def small_picture(clip: Clip, get=requests.get) -> bytes | None:
+    url = clip.poster.split("?")[0]
+    url = url.replace("_medium.", "_tiny.") if clip.source == "pixabay" else (
+        url + "?auto=compress&cs=tinysrgb&fm=jpg&fit=crop&h=360&w=203")
     try:
-        r = get(clip.poster.split("?")[0] + "?auto=compress&cs=tinysrgb&fm=jpg&fit=crop&h=360&w=203", timeout=20)
+        r = get(url, timeout=20)
         if r.status_code == 200 and r.content[:2] == b"\xff\xd8":
             return r.content
     except requests.RequestException:
@@ -502,21 +513,21 @@ def attach(payload: dict, sites: Sites, ask=None, look=small_picture, used: set[
     """Gives every story its ID, picture and search words, and a real recording if there is one.
 
     ask(prompt, records, schema, parts) -> {id: answer}; None or {} without a model.
-    used: clips of the last weeks. plan: {order: {"query", "clip", "real"}} chosen by hand."""
+    used: clips of the last weeks. plan: {order: {"query", "clip", "pixabay": [place, clips there], "real"}},
+    chosen by hand."""
     cards, day = payload["facts"], payload["date"]
     for card in cards:
         if not card.get("quality_report", {}).get("passed"):
             raise ValueError("unchecked_story")
     ask = ask or (lambda *_: {})
     plan = plan or {}
-    wanted = ideas([c for c in cards], ask) if len(plan) < len(cards) else {}
+    wanted = ideas(cards, ask) if len(plan) < len(cards) else {}
     options = {}
     for i, card in enumerate(cards):
         scenes = (wanted.get(i) or {}).get("scenes") or []
         if str(card["order"]) in plan or not scenes:
             continue
-        rows = shortlist(card, scenes, sites.pexels, used, PICTURES)
-        spares = shortlist(card, scenes, sites.pixabay, set(), 15) if rows else []
+        rows, spares = shortlist(card, scenes, sites, used)
         names = dict.fromkeys(article_name(card) + wanted[i]["real"])
         real = list({c.uid: c for q in names for c in sites.commons(q)[:4]}.values())[:5]
         options[i] = Choice(rows, spares, real)
@@ -534,7 +545,7 @@ def attach(payload: dict, sites: Sites, ask=None, look=small_picture, used: set[
         if hand:
             q = hand["query"]
             choice.pexels = [(q, p) for p, c in enumerate(sites.pexels(q)) if c.uid == str(hand["clip"])]
-            choice.pixabay = by_words([(q, p) for p in range(len(sites.pixabay(q)))], sites.pixabay)
+            choice.pixabay = []
             choice.real = sites.commons(hand["real"])[:1] if hand.get("real") else []
         found = pick(choice.pexels, choice.pixabay, sites, taken)
         how = "related" if found else "field"
@@ -545,9 +556,13 @@ def attach(payload: dict, sites: Sites, ask=None, look=small_picture, used: set[
             clips = sites.pexels(query)
             clip = clips[place]
             taken.add(clip.uid)
-            goals = [(place, len(clips))] + ([(spare, len(sites.pixabay(query)))] if spare is not None else [])
+            goals = [(place, len(clips))]
+            if spare is not None:
+                goals.append((spare, len(sites.pixabay(query))))
+            elif how == "related" and hand.get("pixabay"):
+                goals.append(tuple(hand["pixabay"]))
             card["id"], card["image"] = leading_id(base, *goals), descriptor(clip, query)
-            counts["spare"] += spare is not None
+            counts["spare"] += len(goals) > 1
             said = f"{query} #{place + 1}/{len(clips)} {clip.words[:60]}"
         else:                                      # no answer from Pexels: at least the right words
             how, query = "none", FIELDS.get(card["subject"], FIELDS["Science"])[0][0]

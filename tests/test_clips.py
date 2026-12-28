@@ -90,7 +90,7 @@ PEXELS = {
         video(4, "too short whale swimming", 3), video(5, "whales swimming from above"), video(6, "empty sea", 130)]},
     "ocean aerial": {"videos": [video(7, "ocean waves aerial"), video(2, "whale swimming in the sea")]},
     "indian flag": {"videos": [video(8, "women smiling"), video(33506101, "indian flag waving"), video(27666180, "indian flag video")]},
-    "law justice gavel": {"videos": [video(6101365, "a gavel")]},
+    "judge gavel": {"videos": [video(6101365, "a gavel")]},
 }
 PIXABAY = {"whale swimming": {"hits": [
     {"id": 50 + n, "duration": 9, "tags": tags, "user": "Ravi", "pageURL": "https://pixabay.com/videos/id-1/",
@@ -188,6 +188,31 @@ def test_the_app_plays_the_clip_that_fits():
         # when Pexels has no more requests for the app, Pixabay has to fit too
         assert app_plays(story, pexels={}) == 51
     assert payload["subjects"][0]["cover_url"] == one["image"]["url"]
+
+
+def test_both_sites_fit_when_there_is_such_a_pair():
+    """The shortlist prefers a clip whose place holds something fitting on Pixabay as well."""
+    ten = {"videos": [video(100 + n, "steam train") for n in range(10)]}
+    spare = {"hits": [{"id": 200 + n, "duration": 9, "tags": tags, "user": "R", "videos": {"medium": {"url": "https://cdn.pixabay.com/a.mp4"}}}
+                      for n, tags in enumerate(["snow", "toy train", "snow", "snow", "steam, train", "snow", "snow", "train", "snow", "snow"])]}
+    web = Web(pexels={"steam train": ten}, pixabay={"steam train": spare})
+    rows, spares = K.shortlist(card(1, "Kakori train action"), ["steam train"], sites(web), set(), 3)
+    assert rows[0] == ("steam train", 4) and ("steam train", 4) in spares and ("steam train", 1) not in spares
+    payload = day(card(1, "Kakori train action", subject="History"))
+    K.attach(payload, sites(web), model([["steam train"]], ["train"]), PICTURE)
+    assert app_plays(payload["facts"][0], {"steam train": ten}) == 104
+    assert app_plays(payload["facts"][0], {}, {"steam train": spare}) == 204
+    # the judge sees the pictures of both sites
+    seen = []
+    K.attach(day(card(1, "Kakori train action", subject="History")), sites(web), model([["steam train"]], ["train"]),
+             lambda clip: seen.append(clip.source) or b"\xff\xd8")
+    assert seen.count("pexels") == K.PICTURES and seen.count("pixabay") >= 1
+
+
+def test_an_id_that_leads_to_both_places_may_not_exist():
+    assert K.app_index(K.leading_id("SF-20261228-4", (3, 10), (4, 10)), 10) == 3
+    with pytest.raises(ValueError):
+        K.leading_id("SF-20261228-4", (3, 3))
 
 
 def test_without_a_model_the_words_decide_and_nothing_silly_is_shown():
@@ -345,14 +370,15 @@ def test_new_clips_for_a_published_day_leave_its_texts_alone(monkeypatch):
 
 def test_clips_chosen_by_hand_come_first():
     payload = day(card(1, "Whale numbers grow"), card(2, "Panel formed", subject="Polity"))
-    plan = {"1": {"query": "ocean aerial", "clip": 7}}
+    plan = {"1": {"query": "ocean aerial", "clip": 7, "pixabay": [6, 9]}}
     counts = K.attach(payload, sites(), None, PICTURE, plan=plan)
+    assert K.app_index(payload["facts"][0]["id"], 9) == 6     # seen on the day the plan was made
     assert app_plays(payload["facts"][0]) == 7 and app_plays(payload["facts"][1]) == 33506101
     assert counts["related"] == counts["field"] == 1
     for file_ in (Path(__file__).resolve().parent.parent / "plans").glob("*.json"):
         for order, row in json.loads(file_.read_text()).items():
             assert order.isdigit() and row["query"] and str(row["clip"]).isdigit()
-            assert row.get("real", "File:").startswith("File:")
+            assert row.get("real", "File:").startswith("File:") and len(row["pixabay"]) == 2
 
 
 def test_the_stored_day_is_small_but_has_all_that_the_app_reads():

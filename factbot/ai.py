@@ -31,6 +31,7 @@ RESERVE = "gemma-4-31b-it"
 RESERVE_TOKENS = 15000
 RESERVE_TIMEOUT = 300
 RESERVE_PAUSES = (0, 3, 5, 10, 15, 30, 30)
+RESERVE_BUDGET = 75 * 60     # seconds of one run; then the day is published with what there is
 GEMINI_TIMEOUT = 90  # seconds per model attempt
 GEMINI_BATCH = 9     # articles per Gemini request (a full day is ~30 articles -> several requests)
 GEMINI_PAUSE = 2.0   # seconds between batches, keeps free-tier rate limits happy
@@ -409,23 +410,37 @@ def refusal(resp) -> str:
 
 
 _minute: list[tuple[float, int]] = []     # when the reserve model read how many tokens
+_spent = 0.0                               # seconds that it has taken in this run
 
 
 def _tokens(payload) -> int:
-    """About how many tokens a request has: a picture counts 258, text a quarter of its letters."""
+    """About how many tokens a request has: a picture counts 280, text a quarter of its letters."""
     parts = [p for c in payload.get("contents") or [] for p in c.get("parts") or []]
     pictures = sum("inline_data" in p for p in parts)
-    return 258 * pictures + sum(len(p.get("text", "")) for p in parts) // 4 + 300
+    return 280 * pictures + sum(len(p.get("text", "")) for p in parts) // 4 + 300
 
 
 def _ask_reserve(payload, settings, session):
     """The answer of the reserve model, or None."""
+    global _spent
+    start = time.monotonic()
+    try:
+        return _reserve_tries(payload, settings, session, start)
+    finally:
+        _spent += time.monotonic() - start
+
+
+def _reserve_tries(payload, settings, session, start):
     need = _tokens(payload)
     if need > RESERVE_TOKENS:
         return None
     config = dict(payload.get("generationConfig") or {}, thinkingConfig={"thinkingLevel": "minimal"},
                   maxOutputTokens=16384)
+    config.pop("mediaResolution", None)       # a setting of the Gemini models
     for pause in RESERVE_PAUSES:
+        if _spent + time.monotonic() - start > RESERVE_BUDGET:
+            log.warning("No time left for the reserve model")
+            return None
         now = time.monotonic()
         _minute[:] = [(when, n) for when, n in _minute if when > now - 61]
         full = sum(n for _, n in _minute) + need > RESERVE_TOKENS

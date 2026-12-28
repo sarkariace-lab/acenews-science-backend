@@ -2,6 +2,8 @@ from factbot import guarded as G
 from types import SimpleNamespace as Obj
 from unittest.mock import Mock
 
+import pytest
+
 
 def test_card():
     pool = [
@@ -199,3 +201,63 @@ def test_a_built_title_must_start_with_a_name():
     assert G.rewrite(pool, raw, ask) == [None]
     from acenews import editor as E  # without the check this built title would be published
     assert E.template(f, E.Guard(pool[0].article.title, raw[0]), 60).startswith("applicants")
+
+
+def test_the_reserve_model_answers_when_the_others_are_used_up(monkeypatch):
+    from factbot import ai
+    now = [1000.0]
+    monkeypatch.setattr(ai.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(ai.time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
+    monkeypatch.setattr(ai, "_working", None)
+    monkeypatch.setattr(ai, "_minute", [])
+    monkeypatch.setattr(ai, "_spent", 0.0)
+    asked = []
+
+    class Reply:
+        text = ""
+
+        def __init__(self, status, data=None):
+            self.status_code, self.data, self.ok = status, data, status == 200
+
+        def json(self):
+            return self.data
+
+    class Session:
+        answers = [503, 200, 200, 200]
+
+        def post(self, url, timeout, json, headers):
+            if ai.RESERVE not in url:
+                return Reply(429)
+            asked.append((now[0], json))
+            now[0] += 100
+            status = self.answers.pop(0) if self.answers else 503
+            return Reply(status, {"candidates": [{"content": {"parts": [
+                {"text": "thinking", "thought": True}, {"text": '[{"id": 1}]'}]}}]})
+
+    settings = Obj(gemini_model="model-a", gemini_api_key="test")
+    ask = lambda text, **more: ai.send_payload({"contents": [{"parts": [{"text": text}]}],          # noqa: E731
+                                                "generationConfig": {"temperature": 0.2, **more}}, settings, Session())
+    assert ask("hello", mediaResolution="MEDIA_RESOLUTION_LOW") == [{"id": 1}] and len(asked) == 2
+    config = asked[-1][1]["generationConfig"]
+    assert config["thinkingConfig"] == {"thinkingLevel": "minimal"} and "mediaResolution" not in config
+    # two long questions do not reach it within the same minute
+    before = len(asked)
+    ask("x" * 40000), ask("y" * 40000)
+    assert asked[before + 1][0] - asked[before][0] >= 61
+    # a question that is too long for it is not sent, and at some time the run has to end
+    with pytest.raises(RuntimeError):
+        ask("z" * 80000)
+    monkeypatch.setattr(ai, "_spent", ai.RESERVE_BUDGET + 1.0)
+    count = len(asked)
+    with pytest.raises(RuntimeError):
+        ask("hello")
+    assert len(asked) == count
+
+
+def test_pictures_go_with_the_question(monkeypatch):
+    sent = []
+    monkeypatch.setattr(G.ai, "send_payload", lambda payload, settings, session: sent.append(payload) or [{"id": 0}])
+    assert G.generate(None, None, "Which?", [{"id": 0}], parts=[{"text": "Clip 1"}, {"inline_data": {}}]) == {0: {"id": 0}}
+    assert len(sent[0]["contents"][0]["parts"]) == 3 and sent[0]["generationConfig"]["mediaResolution"] == "MEDIA_RESOLUTION_LOW"
+    G.generate(None, None, "Which?", [{"id": 0}])
+    assert "mediaResolution" not in sent[1]["generationConfig"]

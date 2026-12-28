@@ -175,6 +175,17 @@ def test_the_lists_are_those_of_the_app():
     assert [c.url for c in K.pexels_clips(odd)] == [link for _, link in app_pexels(odd)] == ["https://a/3"]
 
 
+def test_later_versions_get_a_sharp_file():
+    """Pexels leaves the quality of new clips empty, so the app of today plays the smallest file."""
+    sizes = [(360, 640), (720, 1280), (1080, 1920), (2160, 3840)]
+    new = {"videos": [video(9, "x", files=[{"quality": None, "file_type": "video/mp4", "width": w, "height": h,
+                                            "link": f"https://a/{h}"} for w, h in sizes])]}
+    clip = K.pexels_clips(new)[0]
+    assert clip.url == "https://a/640" and K.descriptor(clip, "x")["video_url"] == "https://a/1280"
+    small = {"videos": [video(9, "x", files=[{"quality": "sd", "file_type": "video/mp4", "height": 960, "link": "https://a/960"}])]}
+    assert K.descriptor(K.pexels_clips(small)[0], "x")["video_url"] == "https://a/960"
+
+
 def test_the_app_plays_the_clip_that_fits():
     payload = day(card(1, "Whale numbers grow", "Aerial surveys counted whales near Greenland."),
                   card(2, "More whales in the north", "Whales return."))
@@ -213,6 +224,21 @@ def test_an_id_that_leads_to_both_places_may_not_exist():
     assert K.app_index(K.leading_id("SF-20261228-4", (3, 10), (4, 10)), 10) == 3
     with pytest.raises(ValueError):
         K.leading_id("SF-20261228-4", (3, 3))
+
+
+def test_a_new_clip_gets_a_new_id():
+    """The phone keeps the clip that it once found for an ID."""
+    story = card(1, "Whale numbers grow")
+    story["image"] = {"query": "ocean aerial", "asset_id": "video-7"}
+    first = K.leading_id("SF-20261228-1", (3, 4))
+    story["id"] = first
+    payload = day(story)
+    K.attach(payload, sites(pixabay_key=""), None, PICTURE, plan={"1": {"query": "whale swimming", "clip": 5}})
+    assert app_plays(story) == 5 and story["id"] != first
+    # the same clip again keeps its ID
+    kept = story["id"]
+    K.attach(payload, sites(pixabay_key=""), None, PICTURE, plan={"1": {"query": "whale swimming", "clip": 5}})
+    assert story["id"] == kept
 
 
 def test_without_a_model_the_words_decide_and_nothing_silly_is_shown():

@@ -28,6 +28,10 @@ on:
         description: "Only new clips for a published day (empty date = the newest). With a plans/DATE.json only what it names changes"
         type: boolean
         default: false
+      check_texts:
+        description: "Compare the stories of a published day with their sources again and correct them (with dry_run: only show it)"
+        type: boolean
+        default: false
       check_clips:
         description: "Only show which clip the app plays for each story of a published day"
         type: boolean
@@ -80,6 +84,7 @@ jobs:
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
           INPUT_CHECK_KEYS: ${{ github.event.inputs.check_keys }}
           INPUT_CLIPS_ONLY: ${{ github.event.inputs.clips_only }}
+          INPUT_CHECK_TEXTS: ${{ github.event.inputs.check_texts }}
           INPUT_CHECK_CLIPS: ${{ github.event.inputs.check_clips }}
           STORY_GATE_SAMPLES: ${{ github.event.inputs.gate_samples == 'true' && '1' || '' }}
         run: |
@@ -89,6 +94,9 @@ jobs:
           fi
           if [ "$INPUT_CLIPS_ONLY" = "true" ]; then
             ARGS+=(--clips-only)
+          fi
+          if [ "$INPUT_CHECK_TEXTS" = "true" ]; then
+            ARGS+=(--check-texts)
           fi
           if [ "$INPUT_CHECK_CLIPS" = "true" ]; then
             ARGS+=(--check-clips)

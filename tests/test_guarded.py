@@ -68,7 +68,7 @@ def test_daily_run_is_guarded(monkeypatch):
     monkeypatch.setattr(pipeline,"fetch_all",lambda *a:[])
     story=Article("Island lab announces annual survey","https://en.wikipedia.org/wiki/Example","A synthetic research team observed several reefs and reported lower pollution after reviewing the results in May.",None,"Wikipedia",1.0,subject="Science",evergreen=True)
     monkeypatch.setattr(pipeline.evergreen,"fetch_evergreen",lambda *a,**kw:[story])
-    ask=Mock(side_effect=[{0:{"facts":dict(who=["Island Centre"],what=["reef research","lower pollution"],where=["western coast"],when=["May"],numbers=[],named_entities=[])}},{0:dict(title="May reef survey finds cleaner waters",fact="Pollution levels fell near reefs on the western coast.",why_it_matters="")},{}])
+    ask=Mock(side_effect=[{0:{"facts":dict(who=["Island Centre"],what=["reef research","lower pollution"],where=["western coast"],when=["May"],numbers=[],named_entities=[])}},{0:dict(title="May reef survey finds cleaner waters",fact="Pollution levels fell near reefs on the western coast.",why_it_matters="")},{},{},{}])       # no answer when the story is compared with its source, nor for its clip
     monkeypatch.setattr(G,"generate",ask)
     store=MemoryStore()
     payload=pipeline.run(Settings(min_facts=1,gemini_api_key="fixture"),store,"2026-11-11")
@@ -154,7 +154,7 @@ def test_generate_asks_for_a_schema_and_waits_when_gemini_is_busy(monkeypatch):
     monkeypatch.setattr(G, "BUSY_WAITS", (0, 0))
     sent = []
 
-    def send(payload, settings, session):
+    def send(payload, settings, session, careful):
         sent.append(payload)
         if len(sent) < 3:
             raise RuntimeError("No Gemini model worked: a=HTTP 503")
@@ -256,7 +256,7 @@ def test_the_reserve_model_answers_when_the_others_are_used_up(monkeypatch):
 
 def test_pictures_go_with_the_question(monkeypatch):
     sent = []
-    monkeypatch.setattr(G.ai, "send_payload", lambda payload, settings, session: sent.append(payload) or [{"id": 0}])
+    monkeypatch.setattr(G.ai, "send_payload", lambda payload, *_: sent.append(payload) or [{"id": 0}])
     assert G.generate(None, None, "Which?", [{"id": 0}], parts=[{"text": "Clip 1"}, {"inline_data": {}}]) == {0: {"id": 0}}
     assert len(sent[0]["contents"][0]["parts"]) == 3 and sent[0]["generationConfig"]["mediaResolution"] == "MEDIA_RESOLUTION_MEDIUM"
     G.generate(None, None, "Which?", [{"id": 0}])

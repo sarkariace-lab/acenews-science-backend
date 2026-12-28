@@ -8,8 +8,7 @@ from functools import partial
 
 import requests
 
-from . import ai, clips, evergreen
-from . import guarded
+from . import ai, clips, evergreen, guarded, proofread
 from .config import ROOT, Settings, load_sources
 from .ranker import Candidate, select_by_subject
 from .sources import Article, fetch_all, fetch_body, make_session
@@ -143,7 +142,7 @@ def choose_clips(settings: Settings, payload: dict, used: set[str], plan: dict |
         return clips.attach(payload, sites, ask, used=used, plan=plan, keep=plan is not None)
 
 
-TEXTS = {"title": 60, "fact": 150, "why_it_matters": 90}
+TEXTS = proofread.SIZES
 
 
 def correct(payload: dict, plan: dict) -> None:
@@ -187,6 +186,25 @@ def remake_clips(settings: Settings, store, day: str, save: bool = True) -> dict
     if save:
         store.save_clips(day, payload)
         log.info("saved the clips of %s", day)
+    return payload
+
+
+def check_texts(settings: Settings, store, day: str, save: bool = True) -> dict | None:
+    """Compares the stories of a published day with their sources once more and corrects their texts."""
+    payload = store.load(day)
+    if not payload or not payload.get("facts"):
+        log.error("%s has no stories", day)
+        return None
+    _, _, configs, _, crawl = guarded.prepare(settings, store, day, load_sources())
+    old = payload["facts"]
+    with requests.Session() as transport:
+        new = proofread.compare(old, [guarded.source_again(card, crawl, configs) for card in old],
+                                partial(guarded.generate, settings, transport, careful=True))
+    correct(payload, {str(a["order"]): {"drop": "see above"} if b is None else
+                      {k: b[k] for k in TEXTS if (a.get(k) or None) != b[k]} for a, b in zip(old, new)})
+    if save:
+        store.save_clips(day, payload)
+        log.info("saved the texts of %s", day)
     return payload
 
 

@@ -68,11 +68,12 @@ class Guard:
         for part in (source, title):
             tokens = words(part)
             lower = [w.casefold() for w in tokens]
+            # A name or a term in quotation marks ("dark energy") is no quotation.
             self.quotes.extend(
-                norm(q) for q in re.findall(r'["“‘](.+?)["”’]', part) if norm(q)
+                norm(q) for q in re.findall(r'["“‘](.+?)["”’]', part) if len(words(q)) > 3
             )
             self.quotes.extend(
-                norm(q) for q in re.findall(r"(?<!\w)'([^']+)'", part) if norm(q)
+                norm(q) for q in re.findall(r"(?<!\w)'([^']+)'", part) if len(words(q)) > 3
             )
             for n, store in ((4, self.four), (5, self.bad)):
                 for i, seq in enumerate(runs(lower, n)):

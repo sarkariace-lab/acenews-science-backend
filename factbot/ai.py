@@ -24,7 +24,11 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:ge
 
 # Tried in order after settings.gemini_model. Check https://ai.google.dev/gemini-api/docs/models
 # once in a while and update this list.
-MODEL_FALLBACKS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
+MODEL_FALLBACKS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash"]
+# A better reader, for the comparison of a story with its source and the choice of its clip. It gives
+# 20 free answers a day, so the other steps ask it only when the two light models do not answer.
+CAREFUL = "gemini-3.8-flash"
+CAREFUL_TRIES = 2    # busy so many times in a row: it is left alone for the rest of the run
 # The last resort when the free requests of the others are used up. It has a quota of its own, but it
 # needs a minute or two for an answer, is often busy, and takes 16,000 tokens of input a minute.
 RESERVE = "gemma-4-31b-it"
@@ -467,13 +471,41 @@ def _reserve_tries(payload, settings, session, start):
 problem = ""      # Google's reason for the last refusal; main.py shows it on the page of the run
 
 
-def send_payload(payload,settings,session):
+_refused: dict[str, int] = {}      # how often in a row the better models have not answered
+
+
+def send_payload(payload, settings, session, careful=False):
+    """The answer of the first model that gives one. careful: a task that needs a good reader."""
+    skipped: list[str] = []
+    light = lambda: _first_answer(_model_chain(settings), payload, settings, session, skipped)      # noqa: E731
+    better = {CAREFUL: lambda: _first_answer([CAREFUL], payload, settings, session, skipped),
+              RESERVE: lambda: _ask_reserve(payload, settings, session)}
+    resp = None
+    if careful:
+        for model, ask in better.items():
+            if _refused.get(model, 0) < CAREFUL_TRIES:
+                resp = ask()
+                _refused[model] = 0 if resp is not None else _refused.get(model, 0) + 1
+            if resp is not None:
+                break
+    if resp is None:
+        resp = light()
+    if resp is None:
+        resp = better[RESERVE]()
+    if resp is None:
+        raise RuntimeError("No Gemini model worked: " + ", ".join(skipped))
+    parts = resp.json()["candidates"][0]["content"]["parts"]
+    data = json.loads("".join(p.get("text", "") for p in parts if not p.get("thought")))
+    if not isinstance(data, list):
+        raise ValueError("Gemini did not return a JSON array")
+    return data
+
+
+def _first_answer(models, payload, settings, session, skipped):
     global _working, problem
     # Google retires models often. If a model is gone (404) or out of quota (429),
     # quietly try the next one instead of failing the whole day.
-    skipped: list[str] = []
-    resp = None
-    for model in _model_chain(settings):
+    for model in models:
         try:
             resp = session.post(
                 GEMINI_URL.format(model=model),
@@ -493,17 +525,10 @@ def send_payload(payload,settings,session):
             problem = refusal(resp)
             raise RuntimeError(f"Gemini HTTP {resp.status_code} on {model}: {problem}")
         log.info("Gemini model used: %s", model)
-        _working = model
-        break
-    else:
-        resp = _ask_reserve(payload, settings, session)
-        if resp is None:
-            raise RuntimeError("No Gemini model worked: " + ", ".join(skipped))
-    parts = resp.json()["candidates"][0]["content"]["parts"]
-    data = json.loads("".join(p.get("text", "") for p in parts if not p.get("thought")))
-    if not isinstance(data, list):
-        raise ValueError("Gemini did not return a JSON array")
-    return data
+        if model != CAREFUL:
+            _working = model
+        return resp
+    return None
 
 
 def enrich(

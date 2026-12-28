@@ -7,6 +7,7 @@
   python main.py --check-sources  # test every RSS feed in sources.json + sources_subjects.json
   python main.py --check-topics   # test every Wikipedia title in topics.json (takes a minute or two)
   python main.py --check-keys     # one small request to Gemini, Pexels and Pixabay: do their keys work?
+  python main.py --check-texts    # compares a published day (the newest, or --date) with its sources and corrects it
   python main.py --clips-only     # new clips for the newest published day (or --date), texts stay as they are
   python main.py --check-clips    # searches as the app does: which clip does it play for each story?
 """
@@ -34,6 +35,7 @@ def main() -> int:
     parser.add_argument("--check-sources", action="store_true")
     parser.add_argument("--check-topics", action="store_true")
     parser.add_argument("--check-keys", action="store_true")
+    parser.add_argument("--check-texts", action="store_true")
     parser.add_argument("--clips-only", action="store_true")
     parser.add_argument("--check-clips", action="store_true")
     parser.add_argument("--date", help="YYYY-MM-DD (defaults to today in IST)")
@@ -53,9 +55,13 @@ def main() -> int:
         bad = evergreen.check_topics(make_session(), settings.request_timeout)
         return 1 if bad else 0
 
-    if args.clips_only or args.check_clips:
+    if args.check_texts or args.clips_only or args.check_clips:
         store = FirestoreStore(settings.collection)
         day = args.date or store.latest()
+        if args.check_texts and not pipeline.check_texts(settings, store, day, save=not args.dry_run):
+            return 1
+        if not args.clips_only and not args.check_clips:
+            return 0
         if args.clips_only:
             payload = pipeline.remake_clips(settings, store, day, save=not args.dry_run)
         else:

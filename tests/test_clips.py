@@ -518,3 +518,18 @@ def test_unchecked_stories_are_refused():
     payload["facts"][0]["quality_report"] = {"passed": False}
     with pytest.raises(ValueError):
         K.attach(payload, sites(), None, PICTURE)
+
+
+def test_every_search_gets_its_place_among_the_pictures():
+    """'earthworm animal' is only half in the words of the site, and still the best search."""
+    names = {"kerala forest": "kerala forest green", "earthworm animal": "close up earthworm soil", "field work": "farmer field work"}
+    stock = sites(pixabay_key="")
+    stock.lists.update({("pexels", q): [K.Clip("pexels", f"{q[:2]}{n}", w, "https://www.pexels.com/video/x-1/", "A", "https://x")
+                                        for n in range(10)] for q, w in names.items()})
+    rows, _ = K.shortlist({"title": "Most earthworms live nowhere else"}, list(names), stock, set())
+    assert {q for q, _ in rows} == set(names) and len(rows) == K.PICTURES
+
+
+def test_a_bare_word_is_no_search():
+    answer = {0: {"id": 0, "scenes": ["building", "indian farmer field", "landscape"], "real": []}}
+    assert K.ideas([card(1, "A bill")], lambda *_: answer)[0]["scenes"] == ["indian farmer field"]

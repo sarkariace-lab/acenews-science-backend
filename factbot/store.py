@@ -110,7 +110,8 @@ class FirestoreStore:
         storage.backup(path, [self._read])
         new = clips.slim(payload)
         self._col.document(day).update(
-            {"facts": new["facts"], "subjects": new["subjects"], "clips_at": datetime.now(timezone.utc)},
+            {"facts": new["facts"], "subjects": new["subjects"], "count": len(new["facts"]),
+             "clips_at": datetime.now(timezone.utc)},
             option=self._db.write_option(last_update_time=self._read.update_time))
 
     @staticmethod

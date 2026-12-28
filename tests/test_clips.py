@@ -403,8 +403,39 @@ def test_clips_chosen_by_hand_come_first():
     assert counts["related"] == counts["field"] == 1
     for file_ in (Path(__file__).resolve().parent.parent / "plans").glob("*.json"):
         for order, row in json.loads(file_.read_text()).items():
-            assert order.isdigit() and row["query"] and str(row["clip"]).isdigit()
-            assert row.get("real", "File:").startswith("File:") and len(row["pixabay"]) == 2
+            assert order.isdigit() and ({"query", "drop"} | set(pipeline.TEXTS)) & set(row)
+            assert all(len(row.get(field) or "") <= size for field, size in pipeline.TEXTS.items())
+            if "query" in row:
+                assert str(row["clip"]).isdigit() and len(row["pixabay"]) == 2
+                assert row.get("real", "File:").startswith("File:")
+
+
+def test_corrections_change_only_what_they_name(monkeypatch, tmp_path):
+    stock = sites(pixabay_key="")
+    monkeypatch.setattr(K, "Sites", lambda *keys: stock)
+    monkeypatch.setattr(pipeline, "ROOT", tmp_path)
+    (tmp_path / "plans").mkdir()
+    cards = [card(1, "Boy tests positive", "He has a virus.", "Biology"), card(2, "Whale numbers grow", "Wrong."),
+             card(3, "Whales rest", "Right."), card(4, "Panel formed", "Fine.", "Polity")]
+    payload = day(*cards)
+    payload["subjects"] = [{"name": n, "count": c} for n, c in (("Biology", 1), ("Geography", 2), ("Polity", 1))]
+    K.attach(payload, stock, model([["whale swimming"]] * 4, ["whale"]), PICTURE)
+    store = MemoryStore()
+    store.docs["2026-12-28"] = copy.deepcopy(payload)
+    (tmp_path / "plans" / "2026-12-28.json").write_text(json.dumps({
+        "1": {"drop": "the source says negative"}, "2": {"fact": "Surveys counted more whales.", "why_it_matters": ""},
+        "3": {"query": "ocean aerial", "clip": 7, "pixabay": [0, 1]}}))
+    monkeypatch.setattr(pipeline.guarded, "generate", lambda *a, **k: pytest.fail("no model is needed for this"))
+    pipeline.remake_clips(Settings(gemini_api_key="x"), store, "2026-12-28")
+    new = store.docs["2026-12-28"]
+    assert [c["order"] for c in new["facts"]] == [2, 3, 4] and new["count"] == 3
+    assert [(s["name"], s["count"]) for s in new["subjects"]] == [("Geography", 2), ("Polity", 1)]
+    two, three, four = new["facts"]
+    assert two["fact"] == "Surveys counted more whales." and two["title"] == "Whale numbers grow" and two["why_it_matters"] is None
+    assert two["id"] == payload["facts"][1]["id"] and four == {**payload["facts"][3], "subject_order": 1}
+    assert app_plays(three) == 7 and three["fact"] == "Right."
+    with pytest.raises(ValueError):
+        pipeline.correct(copy.deepcopy(payload), {"2": {"title": "x" * 61}})
 
 
 def test_the_stored_day_is_small_but_has_all_that_the_app_reads():

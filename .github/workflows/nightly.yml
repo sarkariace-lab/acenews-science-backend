@@ -25,7 +25,7 @@ on:
         type: boolean
         default: false
       clips_only:
-        description: "Only choose new clips for a published day (empty date = the newest); its texts stay"
+        description: "Only new clips for a published day (empty date = the newest). With a plans/DATE.json only what it names changes"
         type: boolean
         default: false
       check_clips:

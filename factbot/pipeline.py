@@ -140,17 +140,49 @@ def choose_clips(settings: Settings, payload: dict, used: set[str], plan: dict |
     sites = clips.Sites(settings.pexels_api_key, settings.pixabay_api_key)
     with requests.Session() as transport:
         ask = partial(guarded.generate, settings, transport) if settings.gemini_api_key else None
-        return clips.attach(payload, sites, ask, used=used, plan=plan)
+        return clips.attach(payload, sites, ask, used=used, plan=plan, keep=plan is not None)
+
+
+TEXTS = {"title": 60, "fact": 150, "why_it_matters": 90}
+
+
+def correct(payload: dict, plan: dict) -> None:
+    """Corrections made by hand after a look at the source: {order: {"title", "fact", "why_it_matters"}},
+    or {order: {"drop": "the reason"}} for a story that must not stay."""
+    facts = []
+    for card in payload["facts"]:
+        row = plan.get(str(card["order"])) or {}
+        if row.get("drop"):
+            log.info("taken out: story %s, %s", card["order"], row["drop"])
+            continue
+        for field, size in TEXTS.items():
+            if field in row:
+                if len(row[field] or "") > size:
+                    raise ValueError(f"{field} of story {card['order']} is longer than {size}")
+                card[field] = row[field] or None
+                card.pop("hi", None)                 # the translation said the old thing
+                if field == "why_it_matters":
+                    card["key_takeaway"] = card[field]
+        facts.append(card)
+    rings = []
+    for ring in payload["subjects"]:
+        own = [c for c in facts if c["subject"] == ring["name"]]
+        for n, card in enumerate(own, 1):
+            card["subject_order"] = n
+        if own:
+            rings.append({**ring, "count": len(own)})
+    payload.update(facts=facts, subjects=rings, count=len(facts))
 
 
 def remake_clips(settings: Settings, store, day: str, save: bool = True) -> dict | None:
-    """New clips for a published day; its texts stay. Clips chosen by hand in plans/DAY.json come first."""
+    """New clips for a published day. If there is a plans/DAY.json, only what it names changes."""
     payload = store.load(day)
     if not payload or not payload.get("facts"):
         log.error("%s has no stories", day)
         return None
     file = ROOT / "plans" / f"{day}.json"
     plan = json.loads(file.read_text(encoding="utf-8")) if file.exists() else None
+    correct(payload, plan or {})
     choose_clips(settings, payload, clips.clips_of(store.recent_facts(day, settings.dedupe_days)), plan)
     if save:
         store.save_clips(day, payload)

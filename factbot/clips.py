@@ -526,23 +526,25 @@ def story_id(card: dict, image: dict, base: str, goals: list[tuple[int, int]]) -
 
 
 def attach(payload: dict, sites: Sites, ask=None, look=small_picture, used: set[str] = frozenset(),
-           plan: dict | None = None) -> dict[str, int]:
+           plan: dict | None = None, keep: bool = False) -> dict[str, int]:
     """Gives every story its ID, picture and search words, and a real recording if there is one.
 
     ask(prompt, records, schema, parts) -> {id: answer}; None or {} without a model.
     used: clips of the last weeks. plan: {order: {"query", "clip", "pixabay": [place, clips there], "real"}},
-    chosen by hand."""
+    chosen by hand. keep: stories that have a clip already and no new one in the plan stay as they are."""
     cards, day = payload["facts"], payload["date"]
     for card in cards:
         if not card.get("quality_report", {}).get("passed"):
             raise ValueError("unchecked_story")
     ask = ask or (lambda *_: {})
     plan = plan or {}
-    wanted = ideas(cards, ask) if len(plan) < len(cards) else {}
+    by_hand = {i for i, c in enumerate(cards) if (plan.get(str(c["order"])) or {}).get("query")}
+    kept = {i for i, c in enumerate(cards) if keep and i not in by_hand and clips_of([c])}
+    wanted = ideas(cards, ask) if len(by_hand | kept) < len(cards) else {}
     options = {}
     for i, card in enumerate(cards):
         scenes = (wanted.get(i) or {}).get("scenes") or []
-        if str(card["order"]) in plan or not scenes:
+        if i in by_hand | kept or not scenes:
             continue
         rows, spares = shortlist(card, scenes, sites, used)
         names = dict.fromkeys(article_name(card) + wanted[i]["real"])
@@ -550,10 +552,12 @@ def attach(payload: dict, sites: Sites, ask=None, look=small_picture, used: set[
         options[i] = Choice(rows, spares, real)
     fits = judge(cards, options, sites, ask, look) if options else {}
 
-    counts = {"related": 0, "field": 0, "none": 0, "real": 0, "spare": 0}
-    taken: set[str] = set()
+    counts = {"related": 0, "field": 0, "none": 0, "real": 0, "spare": 0, "kept": len(kept)}
+    taken = clips_of([cards[i] for i in kept])
     for i, card in enumerate(cards):
-        hand = plan.get(str(card["order"])) or {}
+        if i in kept:
+            continue
+        hand = plan[str(card["order"])] if i in by_hand else {}
         choice = fits.get(i)
         if choice is None and i in options:       # the model did not answer
             o = options[i]
